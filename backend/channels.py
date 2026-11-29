@@ -1,0 +1,281 @@
+"""Authenticated public channels. Private chat history and attachments stay separate."""
+import hashlib
+import shutil
+import time
+
+import media
+from uuid import UUID, uuid4
+
+from fastapi import Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+
+PostFilter = Literal["all", "media", "files", "links"]
+Category = Literal["news", "music", "movies", "games", "other"]
+Emoji = Literal["👍", "❤️", "🔥"]
+
+
+class ChannelCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=2, max_length=60)
+    description: str = Field(default="", max_length=700)
+    category: Category = "other"
+
+
+class ChannelText(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class Reaction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    emoji: Emoji | None
+
+
+DDL = """
+CREATE TABLE IF NOT EXISTS channels (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL, title_key TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL,
+    created DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS channels_owner ON channels(owner_id);
+CREATE TABLE IF NOT EXISTS channel_subscriptions (
+    channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    PRIMARY KEY(channel_id, profile_id)
+);
+CREATE TABLE IF NOT EXISTS channel_posts (
+    id TEXT PRIMARY KEY, channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    body TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
+);
+CREATE TABLE IF NOT EXISTS channel_files (
+    post_id TEXT PRIMARY KEY REFERENCES channel_posts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, mime TEXT NOT NULL, size BIGINT NOT NULL, sha256 TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS channel_posts_feed ON channel_posts(channel_id, created DESC, id DESC);
+CREATE TABLE IF NOT EXISTS channel_comments (
+    id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES channel_posts(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    body TEXT NOT NULL, created DOUBLE PRECISION NOT NULL
+);
+CREATE INDEX IF NOT EXISTS channel_comments_feed ON channel_comments(post_id, created DESC, id DESC);
+CREATE TABLE IF NOT EXISTS channel_reactions (
+    post_id TEXT NOT NULL REFERENCES channel_posts(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    emoji TEXT NOT NULL, PRIMARY KEY(post_id, profile_id)
+);
+"""
+
+
+def install_routes(app, connect, current_profile, throttle):
+    info = """SELECT c.id,c.owner_id,c.title,c.description,c.category,c.created,
+        (SELECT COUNT(*) FROM channel_subscriptions WHERE channel_id=c.id) AS subscribers,
+        CASE WHEN EXISTS(SELECT 1 FROM channel_subscriptions WHERE channel_id=c.id AND profile_id=?)
+             THEN 1 ELSE 0 END AS subscribed
+        FROM channels c JOIN profiles owner ON owner.id=c.owner_id AND owner.is_active=1"""
+
+    def get_info(db, actor, channel_id):
+        row = db.execute(info + " WHERE c.id=?", (actor, channel_id)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Канал недоступен")
+        return dict(row)
+
+    def check_post(db, post_id):
+        row = db.execute("""SELECT p.id FROM channel_posts p JOIN channels c ON c.id=p.channel_id
+            JOIN profiles owner ON owner.id=c.owner_id AND owner.is_active=1 WHERE p.id=?""",
+            (post_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Публикация недоступна")
+
+    @app.get("/channels")
+    def list_channels(q: str = Query(default="", max_length=60), category: Category | None = None,
+                      mine: bool = False, offset: int = Query(default=0, ge=0, le=10000),
+                      authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        query = q.strip().casefold().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        with connect() as db:
+            rows = db.execute(info + """ WHERE (?=0 OR c.owner_id=?) AND (?='' OR c.category=?)
+                AND c.title_key LIKE ? ESCAPE '!'
+                ORDER BY subscribers DESC,c.created DESC,c.id DESC LIMIT 31 OFFSET ?""",
+                (actor, int(mine), actor, category or "", category or "", f"%{query}%", offset)).fetchall()
+        return {"channels": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
+
+    @app.post("/channels", status_code=201)
+    def create_channel(body: ChannelCreate, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-create:" + actor, limit=4)
+        channel_id = str(uuid4())
+        with connect() as db:
+            db.execute("INSERT INTO channels VALUES(?,?,?,?,?,?,?)",
+                       (channel_id, actor, body.title, body.title.casefold(), body.description, body.category, time.time()))
+            return get_info(db, actor, channel_id)
+
+    @app.get("/channels/{channel_id}")
+    def detail(channel_id: UUID, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        with connect() as db:
+            return get_info(db, actor, str(channel_id))
+
+    @app.put("/channels/{channel_id}/subscription")
+    def subscribe(channel_id: UUID, enabled: bool, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-subscribe:" + actor, limit=60)
+        channel = str(channel_id)
+        with connect() as db:
+            get_info(db, actor, channel)
+            if enabled:
+                db.execute("INSERT INTO channel_subscriptions VALUES(?,?) ON CONFLICT DO NOTHING", (channel, actor))
+            else:
+                db.execute("DELETE FROM channel_subscriptions WHERE channel_id=? AND profile_id=?", (channel, actor))
+            return get_info(db, actor, channel)
+
+    @app.get("/channels/{channel_id}/posts")
+    def posts(channel_id: UUID, offset: int = Query(default=0, ge=0, le=10000), kind: PostFilter = "all",
+              authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        with connect() as db:
+            get_info(db, actor, str(channel_id))
+            media_filter = "substr(f.mime,1,6) IN ('image/','audio/','video/')"
+            filters = {
+                "all": "TRUE", "media": media_filter, "files": "NOT " + media_filter,
+                "links": "(LOWER(p.body) LIKE ? OR LOWER(p.body) LIKE ? OR LOWER(p.body) LIKE ?)",
+            }
+            patterns = ("%https://%", "%http://%", "%www.%") if kind == "links" else ()
+            rows = db.execute("""SELECT p.id,p.body,p.created,f.name AS file_name,f.mime AS file_mime,f.size AS file_size,
+                (SELECT count(*) FROM channel_comments WHERE post_id=p.id) AS comments,
+                (SELECT count(*) FROM channel_reactions WHERE post_id=p.id) AS reactions,
+                (SELECT emoji FROM channel_reactions WHERE post_id=p.id AND profile_id=?) AS my_reaction
+                FROM channel_posts p LEFT JOIN channel_files f ON f.post_id=p.id WHERE p.channel_id=? AND """ + filters[kind] + " ORDER BY p.created DESC,p.id DESC LIMIT 31 OFFSET ?",
+                (actor, str(channel_id), *patterns, offset)).fetchall()
+            return {"posts": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
+
+    @app.post("/channels/{channel_id}/posts", status_code=201)
+    def publish(channel_id: UUID, body: ChannelText, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-post:" + actor, limit=20)
+        with connect() as db:
+            channel = get_info(db, actor, str(channel_id))
+            if channel["owner_id"] != actor:
+                raise HTTPException(403, "Публиковать может владелец канала")
+            post_id = str(uuid4())
+            db.execute("INSERT INTO channel_posts VALUES(?,?,?,?)", (post_id, str(channel_id), body.text, time.time()))
+        return {"id": post_id}
+
+    @app.post("/channels/{channel_id}/media-posts/{post_id}", status_code=201)
+    async def media_post(channel_id: UUID, post_id: UUID, request: Request,
+                         name: str = Query(min_length=1, max_length=180),
+                         caption: str = Header(default="", alias="X-Salom-Caption", max_length=3800),
+                         authorization: str | None = Header(default=None)):
+        from urllib.parse import unquote
+
+        actor = current_profile(authorization)["id"]
+        channel, post = str(channel_id), str(post_id)
+        throttle("channel-upload:" + actor, limit=12)
+        title = ''.join(char for char in name.replace(chr(92), "/").split("/")[-1] if char.isprintable()).strip() or "Файл"
+        text = unquote(caption).strip()
+        if len(text) > 400:
+            raise HTTPException(422, "Подпись слишком длинная")
+        with connect() as db:
+            if get_info(db, actor, channel)["owner_id"] != actor:
+                raise HTTPException(403, "Публиковать может владелец канала")
+        root = media.ROOT / "channel"
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if shutil.disk_usage(root).free < 512 * 1024 * 1024 + media.MAX_FILE:
+            raise HTTPException(503, "Хранилище временно недоступно")
+        stored = root / post
+        temporary = root / f"{uuid4()}.part"
+        size, head, digest = 0, bytearray(), hashlib.sha256()
+        moved = False
+        try:
+            with temporary.open("xb") as stream:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > media.MAX_FILE:
+                        raise HTTPException(413, "Максимальный размер файла — 25 МБ")
+                    head.extend(chunk[:max(0, 4096 - len(head))])
+                    digest.update(chunk)
+                    stream.write(chunk)
+            if size == 0:
+                raise HTTPException(400, "Файл пустой")
+            mime = media.sniff_mime(bytes(head))
+            # Unknown documents are downloadable only; executable or active text never opens in the site.
+            if not mime.startswith(("image/", "audio/", "video/")) and mime != "application/pdf":
+                mime = "application/octet-stream"
+            with connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                media.lock_sender(db, actor)
+                if get_info(db, actor, channel)["owner_id"] != actor:
+                    raise HTTPException(403, "Публиковать может владелец канала")
+                existing = db.execute("""SELECT p.channel_id,p.body,f.name,f.sha256 FROM channel_posts p
+                    LEFT JOIN channel_files f ON f.post_id=p.id WHERE p.id=?""", (post,)).fetchone()
+                if existing:
+                    if (existing["channel_id"], existing["body"], existing["name"], existing["sha256"]) != (channel, text, title, digest.hexdigest()):
+                        raise HTTPException(409, "Идентификатор публикации уже используется")
+                    return {"id": post}
+                used = db.execute("""SELECT COALESCE(SUM(f.size),0) FROM channel_files f
+                    JOIN channel_posts p ON p.id=f.post_id JOIN channels c ON c.id=p.channel_id
+                    WHERE c.owner_id=?""", (actor,)).fetchone()[0]
+                if used + size > media.MAX_ACCOUNT:
+                    raise HTTPException(413, "Лимит вложений каналов — 200 МБ")
+                db.execute("INSERT INTO channel_posts VALUES(?,?,?,?)", (post, channel, text, time.time()))
+                db.execute("INSERT INTO channel_files VALUES(?,?,?,?,?)", (post, title, mime, size, digest.hexdigest()))
+                temporary.replace(stored)
+                moved = True
+        except BaseException:
+            if moved:
+                stored.unlink(missing_ok=True)
+            raise
+        finally:
+            temporary.unlink(missing_ok=True)
+        return {"id": post}
+
+    @app.get("/channel-posts/{post_id}/file")
+    def download(post_id: UUID, authorization: str | None = Header(default=None)):
+        current_profile(authorization)
+        post = str(post_id)
+        with connect() as db:
+            check_post(db, post)
+            row = db.execute("SELECT name,mime,sha256 FROM channel_files WHERE post_id=?", (post,)).fetchone()
+        path = media.ROOT / "channel" / post
+        if row is None or not path.is_file():
+            raise HTTPException(404, "Файл недоступен")
+        return FileResponse(path, media_type=row["mime"], filename=row["name"],
+                            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                                     "X-Content-SHA256": row["sha256"]})
+
+    @app.put("/channel-posts/{post_id}/reaction")
+    def react(post_id: UUID, body: Reaction, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-reaction:" + actor, limit=60)
+        with connect() as db:
+            check_post(db, str(post_id))
+            if body.emoji is None:
+                db.execute("DELETE FROM channel_reactions WHERE post_id=? AND profile_id=?", (str(post_id), actor))
+            else:
+                db.execute("""INSERT INTO channel_reactions VALUES(?,?,?) ON CONFLICT(post_id,profile_id)
+                    DO UPDATE SET emoji=excluded.emoji""", (str(post_id), actor, body.emoji))
+        return {"emoji": body.emoji}
+
+    @app.get("/channel-posts/{post_id}/comments")
+    def comments(post_id: UUID, offset: int = Query(default=0, ge=0, le=10000),
+                 authorization: str | None = Header(default=None)):
+        current_profile(authorization)
+        with connect() as db:
+            check_post(db, str(post_id))
+            rows = db.execute("""SELECT comment.id,comment.body,comment.created,profile.name AS author
+                FROM channel_comments comment JOIN profiles profile ON profile.id=comment.profile_id
+                WHERE comment.post_id=? AND profile.is_active=1
+                ORDER BY comment.created DESC,comment.id DESC LIMIT 31 OFFSET ?""", (str(post_id), offset)).fetchall()
+            return {"comments": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
+
+    @app.post("/channel-posts/{post_id}/comments", status_code=201)
+    def comment(post_id: UUID, body: ChannelText, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-comment:" + actor, limit=15)
+        with connect() as db:
+            check_post(db, str(post_id))
+            comment_id = str(uuid4())
+            db.execute("INSERT INTO channel_comments VALUES(?,?,?,?,?)",
+                       (comment_id, str(post_id), actor, body.text, time.time()))
+        return {"id": comment_id}

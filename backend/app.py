@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis as AsyncRedis
 import media
+import channels
 from database import INTEGRITY_ERRORS, PostgresConnection, create_pool
 from realtime import RealtimeHub
 from push import PushDispatcher
@@ -112,6 +113,7 @@ def initialize():
         with connect() as db:
             media.avatar_schema(db)
             db.execute(media.ALBUM_SCHEMA)
+            db.executescript(channels.DDL)
             # Additive call schema; safe to apply on existing PostgreSQL installs.
             db.executescript('''CREATE TABLE IF NOT EXISTS email_identities (profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE);CREATE TABLE IF NOT EXISTS call_sessions (
               id TEXT PRIMARY KEY, caller_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -197,6 +199,7 @@ def initialize():
         ''')
         media.schema(db)
         db.execute(media.ALBUM_SCHEMA)
+        db.executescript(channels.DDL)
         db.execute(REACTION_SCHEMA)
         if 'media_mode' not in {row[1] for row in db.execute('PRAGMA table_info(call_sessions)')}:
             db.execute("ALTER TABLE call_sessions ADD COLUMN media_mode TEXT NOT NULL DEFAULT 'audio'")
@@ -466,6 +469,7 @@ def current_profile(authorization):
 
 install_auth_routes(app, connect, current_profile, public, digest)
 media.install_routes(app, connect, current_profile, throttle)
+channels.install_routes(app, connect, current_profile, throttle)
 
 def message_reactions(db, message_ids):
     if not message_ids:

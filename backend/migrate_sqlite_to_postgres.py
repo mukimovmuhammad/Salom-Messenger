@@ -13,6 +13,8 @@ import sys
 
 import psycopg
 
+from channels import DDL as CHANNEL_DDL
+
 
 TABLES = {
     "profiles": ("id", "token_hash", "name", "username", "username_key", "is_active", "created", "updated", "online_at", "typing_to", "typing_at", "avatar_url", "about"),
@@ -37,8 +39,20 @@ TABLES = {
     "push_jobs": ("message_id", "state", "attempts", "next_at", "last_error"),
     "call_sessions": ("id", "caller_id", "callee_id", "state", "created", "updated", "expires", "ended_by", "seen_at", "media_mode"),
     "call_push_jobs": ("call_id", "state", "attempts", "next_at", "last_error"),
+    'channels': ('id', 'owner_id', 'title', 'title_key', 'description', 'category', 'created'),
+    'channel_subscriptions': ('channel_id', 'profile_id'),
+    'channel_posts': ('id', 'channel_id', 'body', 'created'),
+    'channel_files': ('post_id', 'name', 'mime', 'size', 'sha256'),
+    'channel_comments': ('id', 'post_id', 'profile_id', 'body', 'created'),
+    'channel_reactions': ('post_id', 'profile_id', 'emoji'),
 }
 ORDER_COLUMNS = {
+    'channels': ('id',),
+    'channel_subscriptions': ('channel_id', 'profile_id'),
+    'channel_posts': ('id',),
+    'channel_files': ('post_id',),
+    'channel_comments': ('id',),
+    'channel_reactions': ('post_id', 'profile_id'),
     "profiles": ("id",), "registrations": ("ip", "at"), "attachments": ("id",),
     "profile_avatars": ("owner_id",), "email_identities": ("profile_id",),
     "conversation_clears": ("owner_id", "peer_id"), "messages": ("id",),
@@ -164,7 +178,7 @@ CREATE INDEX auth_limits_key ON auth_limits(key,at);
 CREATE INDEX push_jobs_pending ON push_jobs(state,next_at);
 CREATE INDEX call_sessions_callee ON call_sessions(callee_id,state,created);
 CREATE INDEX call_push_jobs_pending ON call_push_jobs(state,next_at);
-"""
+""" + CHANNEL_DDL
 
 
 def digest_rows(cursor):
@@ -193,7 +207,7 @@ def validate_source(path: Path):
     found_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
     expected_tables = set(TABLES)
     optional_tables = {"call_sessions", "call_push_jobs", "profile_avatars", "email_identities",
-                       "message_reactions", "session_devices", "message_album_photos"}
+                       "message_reactions", "session_devices", "message_album_photos", 'channels', 'channel_subscriptions', 'channel_posts', 'channel_files', 'channel_comments', 'channel_reactions'}
     if found_tables - expected_tables or expected_tables - found_tables - optional_tables:
         db.close()
         raise ValueError("Unexpected SQLite table set; refusing to omit or invent user data")

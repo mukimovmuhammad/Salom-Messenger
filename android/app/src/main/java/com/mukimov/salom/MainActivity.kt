@@ -179,6 +179,7 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
     var signedIn by remember { mutableStateOf(store.text("signed_in") == "yes") }
     var dark by remember { mutableStateOf(store.text("dark") == "yes") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var myChannels by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
     var settingsReturnTab by rememberSaveable { mutableIntStateOf(0) }
     var activeChat by remember { mutableStateOf<Person?>(null) }
@@ -281,7 +282,7 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
     val logout: () -> Unit = {
         appScope.launch { AuthClient(context, directory).logout(); activeChat = null; signedIn = false; securingAccount = false; tab = 0 }
     }
-    val scheme = if (dark) darkColorScheme(primary = Yellow, onPrimary = Ink, background = Color(0xFF171816), surface = Color(0xFF232420), secondaryContainer = Color(0xFF494125))
+    val scheme = if (dark) darkColorScheme(primary = Yellow, onPrimary = Ink, background = Color(0xFF14121A), surface = Color(0xFF201D29), secondaryContainer = Color(0xFF392951))
     else lightColorScheme(primary = Yellow, onPrimary = Ink, background = Soft, surface = Color.White, onSurface = Ink, secondaryContainer = Color(0xFFFFF0B2))
     SideEffect {
         store.prefs.edit().putString("active_peer_id", activeChat?.id?.takeUnless { it == "saved" }).apply()
@@ -309,15 +310,18 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
                 key(activeChat!!.id) {
                     Conversation(activeChat!!, store, directory, chatWallpaper, incomingCall, onCallIntentHandled, { value -> chatWallpaper = value; store.save("chat_wallpaper", value) }) { activeChat = null }
                 }
+            } else if (tab == 4) {
+                ChannelScreen(directory, dark, myChannels) { tab = if (myChannels) 3 else 0; myChannels = false }
             } else {
                 Scaffold(containerColor = scheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(scheme.surface).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-                        listOf("Чаты", "Контакты", "Настройки", "Профиль").forEachIndexed { index, title ->
+                        listOf("Чаты", "Контакты", "Настройки", "Профиль", "Каналы").forEachIndexed { index, title ->
                             Column(Modifier.weight(1f).heightIn(min = 56.dp).selectable(selected = tab == index, role = Role.Tab, onClick = {
                                 if (index == 2) {
                                     settingsPage = SettingsPage.MENU
                                     if (tab != 2) settingsReturnTab = tab
                                 }
+                                if (index == 4) myChannels = false
                                 tab = index
                             }).padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                 Box(Modifier.size(width = 42.dp, height = 27.dp).clip(RoundedCornerShape(16.dp)).background(if (tab == index) Yellow else Color.Transparent), contentAlignment = Alignment.Center) {
@@ -346,7 +350,8 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
                             else -> Profile(store, profileVersion, directory, directoryError, dark, changeTheme,
                                 onSettings = { settingsPage = SettingsPage.MENU; settingsReturnTab = 3; tab = 2 },
                                 onLogout = logout, onVerify = { securingAccount = true },
-                                onChanged = { directoryError = null; profileVersion++ })
+                                onChanged = { directoryError = null; profileVersion++ },
+                                onChannels = { myChannels = true; tab = 4 })
                         }
                     }
                 }
@@ -462,7 +467,7 @@ private fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, 
 
 @Composable
 private fun Profile(store: Store, version: Int, directory: DirectoryClient, syncError: String?, dark: Boolean,
-    onDark: (Boolean) -> Unit, onSettings: () -> Unit, onLogout: () -> Unit, onVerify: () -> Unit, onChanged: () -> Unit) {
+    onDark: (Boolean) -> Unit, onSettings: () -> Unit, onLogout: () -> Unit, onVerify: () -> Unit, onChanged: () -> Unit, onChannels: () -> Unit) {
     var edit by remember { mutableStateOf(false) }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     val name = remember(version) { store.text("name", "Твой профиль") }
@@ -606,6 +611,8 @@ private fun Profile(store: Store, version: Int, directory: DirectoryClient, sync
                     ProfileAction("Оформление профиля", "photo", onClick = { showAppearance = true })
                     ProfileDivider()
                     ProfileAction("Аккаунт", "person", onClick = { showAccount = true })
+                    ProfileDivider()
+                    ProfileAction("Мои каналы", "info", onClick = onChannels)
                     ProfileDivider()
                     ProfileAction("Настройки", "settings", onClick = onSettings)
                     ProfileDivider()
@@ -903,6 +910,7 @@ private fun NavIcon(index: Int, color: Color, modifier: Modifier = Modifier.size
             0 -> { drawRoundRect(color, Offset(w*.12f,h*.14f), Size(w*.76f,h*.57f), CornerRadius(w*.18f), style = stroke); drawPath(Path().apply { moveTo(w*.25f,h*.69f); lineTo(w*.23f,h*.88f); lineTo(w*.48f,h*.72f) }, color, style = stroke) }
             1 -> { drawCircle(color,w*.16f,Offset(w*.37f,h*.3f),style=stroke); drawArc(color,180f,180f,false,Offset(w*.08f,h*.52f),Size(w*.6f,h*.6f),style=stroke); drawCircle(color,w*.12f,Offset(w*.77f,h*.36f),style=stroke); drawLine(color,Offset(w*.77f,h*.62f),Offset(w*.91f,h*.83f),w*.075f) }
             2 -> { drawCircle(color,w*.29f,center,style=stroke); drawCircle(color,w*.09f,center,style=stroke); for (i in 0..7) { val a = i * Math.PI / 4; drawLine(color,Offset(w*.5f+(kotlin.math.cos(a)*w*.32f).toFloat(),h*.5f+(kotlin.math.sin(a)*h*.32f).toFloat()),Offset(w*.5f+(kotlin.math.cos(a)*w*.43f).toFloat(),h*.5f+(kotlin.math.sin(a)*h*.43f).toFloat()),w*.09f) } }
+            4 -> { drawPath(Path().apply { moveTo(w*.13f,h*.43f); lineTo(w*.88f,h*.17f); lineTo(w*.74f,h*.84f); lineTo(w*.49f,h*.64f); lineTo(w*.34f,h*.78f); lineTo(w*.3f,h*.55f); close() }, color, style = stroke); drawLine(color,Offset(w*.3f,h*.55f),Offset(w*.88f,h*.17f),w*.075f) }
             else -> { drawCircle(color,w*.18f,Offset(w*.5f,h*.3f),style=stroke); drawArc(color,180f,180f,false,Offset(w*.16f,h*.57f),Size(w*.68f,h*.55f),style=stroke) }
         }
     }

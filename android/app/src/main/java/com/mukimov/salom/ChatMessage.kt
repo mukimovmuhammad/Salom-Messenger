@@ -149,7 +149,7 @@ private fun BubbleText(text: String, time: String, receipt: String, mine: Boolea
 }
 
 @Composable
-private fun linkedMessage(text: String): AnnotatedString {
+internal fun linkedMessage(text: String): AnnotatedString {
     val context = LocalContext.current
     return remember(text, context) {
         buildAnnotatedString {

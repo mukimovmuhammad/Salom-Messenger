@@ -265,6 +265,11 @@ public partial class MainWindow : Window
         SearchBox.Text = "Поиск по @username"; SearchBox.Foreground = System.Windows.Media.Brushes.Gray; _searchPlaceholder = true;
     }
 
+    private void Channels_Click(object sender, RoutedEventArgs e)
+    {
+        if (_client.HasSession) new ChannelsWindow(_client) { Owner = this }.ShowDialog();
+    }
+
     private async void ChatsList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (ChatsList.SelectedItem is not ChatItem chat || PhotoCacheScope is not { } scope) return;

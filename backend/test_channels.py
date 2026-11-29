@@ -1,0 +1,63 @@
+import hashlib
+import time
+from unittest import TestCase
+from unittest.mock import patch
+from uuid import uuid4
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from fastapi.testclient import TestClient
+
+import app
+import media
+
+
+class ChannelTests(TestCase):
+    def test_public_catalog_subscription_and_owner_post(self):
+        with TemporaryDirectory() as folder, patch.object(app, "DB", Path(folder) / "channels.db"), \
+                patch.object(media, "ROOT", Path(folder) / "media"), patch("app.PushDispatcher"), TestClient(app.app) as client:
+            profiles = [(str(uuid4()), uuid4().hex + uuid4().hex) for _ in range(2)]
+            with app.connect() as db:
+                for profile, token in profiles:
+                    db.execute("INSERT INTO profiles(id,token_hash,name,created,updated) VALUES(?,?,?,?,?)",
+                               (profile, hashlib.sha256(token.encode()).hexdigest(), "QA", time.time(), time.time()))
+            owner, reader = [{"Authorization": f"Bearer {token}"} for _, token in profiles]
+            self.assertEqual(client.get("/channels").status_code, 401)
+            made = client.post("/channels", headers=owner, json={"title": "Новости SALOM", "category": "news"})
+            self.assertEqual(made.status_code, 201, made.text)
+            channel = "/channels/" + made.json()["id"]
+            self.assertEqual(len(client.get("/channels?q=НОВОСТИ", headers=reader).json()["channels"]), 1)
+            self.assertEqual(client.get("/channels?q=%25", headers=reader).json()["channels"], [])
+            self.assertEqual(client.get("/channels?mine=true", headers=reader).json()["channels"], [])
+            for _ in range(2):
+                result = client.put(channel + "/subscription?enabled=true", headers=reader).json()
+                self.assertEqual(result["subscribers"], 1)
+            self.assertEqual(client.post(channel + "/posts", headers=reader, json={"text": "Нет доступа"}).status_code, 403)
+            sent = client.post(channel + "/posts", headers=owner, json={"text": "Первый пост"})
+            self.assertEqual(sent.status_code, 201, sent.text)
+            post = "/channel-posts/" + sent.json()["id"]
+            for emoji in ("❤️", "🔥"):
+                self.assertEqual(client.put(post + "/reaction", headers=reader, json={"emoji": emoji}).status_code, 200)
+            self.assertEqual(client.post(post + "/comments", headers=reader, json={"text": "Салом"}).status_code, 201)
+            self.assertEqual(client.get(post + "/comments", headers=reader).json()["comments"][0]["body"], "Салом")
+            item = client.get(channel + "/posts", headers=reader).json()["posts"][0]
+            self.assertEqual((item["body"], item["reactions"], item["comments"], item["my_reaction"]),
+                             ("Первый пост", 1, 1, "🔥"))
+            self.assertEqual(client.put(post + "/reaction", headers=reader, json={"emoji": None}).status_code, 200)
+            self.assertEqual(client.put(channel + "/subscription?enabled=false", headers=reader).json()["subscribers"], 0)
+            file_post = str(uuid4())
+            endpoint = channel + "/media-posts/" + file_post + "?name=sample.png"
+            png = b"\x89PNG\r\n\x1a\n" + b"fixture"
+            self.assertEqual(client.post(endpoint, headers=reader, content=png).status_code, 403)
+            for _ in range(2):
+                upload = client.post(endpoint, headers=owner, content=png)
+                self.assertEqual(upload.status_code, 201, upload.text)
+            self.assertEqual(client.post(endpoint, headers=owner, content=b"other").status_code, 409)
+            public_file = "/channel-posts/" + file_post + "/file"
+            self.assertEqual(client.get(public_file).status_code, 401)
+            self.assertEqual(client.get(public_file, headers=reader).content, png)
+            self.assertEqual(client.get("/attachments/" + file_post, headers=reader).status_code, 404)
+            item = client.get(channel + "/posts", headers=reader).json()["posts"][0]
+            self.assertEqual((item["id"], item["file_mime"], item["file_size"]), (file_post, "image/png", len(png)))
+            self.assertEqual(len(client.get(channel + "/posts?kind=media", headers=reader).json()["posts"]), 1)
+            self.assertEqual(client.get(channel + "/posts?kind=files", headers=reader).json()["posts"], [])
+            self.assertEqual(client.get(channel + "/posts?kind=links", headers=reader).json()["posts"], [])

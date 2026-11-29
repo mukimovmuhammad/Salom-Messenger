@@ -36,6 +36,7 @@ internal sealed class DesktopClient
 
     internal bool HasSession => !string.IsNullOrWhiteSpace(_session);
     internal string? NotificationOwner => HasSession ? _profileId : null;
+    internal string? ProfileId => _profileId;
     internal string? PhotoCacheScope => HasSession && !string.IsNullOrWhiteSpace(_profileId)
         ? _apiBase.AbsoluteUri + "\n" + _profileId : null;
     internal async Task SignInAsync(string name, string username)
@@ -261,16 +262,34 @@ internal sealed class DesktopClient
     internal async Task SignalCallAsync(string callId, string kind, JsonElement payload) =>
         _ = await PostAsync("calls/" + Uri.EscapeDataString(callId) + "/signal", new { kind, payload });
 
+    internal async Task PublishChannelFileAsync(string channel, Guid post, string filename, string caption)
+    {
+        if (_session is not { Length: > 0 } session) throw new InvalidOperationException("Сначала войдите в аккаунт.");
+        await using var file = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        if (file.Length is < 1 or > MaxAttachmentBytes) throw new IOException("Размер файла должен быть от 1 байта до 25 МБ.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_apiBase,
+            $"channels/{channel}/media-posts/{post}?name=" + Uri.EscapeDataString(Path.GetFileName(filename))));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session);
+        request.Headers.TryAddWithoutValidation("X-Salom-Caption", Uri.EscapeDataString(caption));
+        request.Content = new StreamContent(file);
+        using var response = await _http.SendAsync(request, timeout.Token);
+        using var confirmed = await ReadJsonAsync(response);
+    }
+
+    internal Task DownloadChannelFileAsync(string scope, string post, string path, IProgress<int> progress, CancellationToken token) =>
+        DownloadAttachmentAsync(post, path, progress, token, scope, channelFile: true);
+
     internal Task DownloadPhotoAsync(string scope, string attachmentId, string destination, IProgress<int> progress,
         CancellationToken cancellationToken) => DownloadAttachmentAsync(attachmentId, destination, progress, cancellationToken, scope);
 
     internal async Task DownloadAttachmentAsync(string attachmentId, string destination, IProgress<int> progress,
-        CancellationToken cancellationToken, string? expectedPhotoScope = null)
+        CancellationToken cancellationToken, string? expectedPhotoScope = null, bool channelFile = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
         var token = timeout.Token;
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_apiBase, "attachments/" + Uri.EscapeDataString(attachmentId)));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_apiBase, channelFile ? $"channel-posts/{Uri.EscapeDataString(attachmentId)}/file" : "attachments/" + Uri.EscapeDataString(attachmentId)));
         var session = _session;
         if (string.IsNullOrWhiteSpace(session)) throw new InvalidOperationException("Сначала войдите в аккаунт.");
         if (expectedPhotoScope != null && (expectedPhotoScope != PhotoCacheScope || session != _session))
@@ -395,6 +414,9 @@ internal sealed class DesktopClient
                     photo.GetProperty("id").GetString()!, photo.GetProperty("name").GetString()!,
                     photo.GetProperty("mime").GetString()!)).ToArray() : null);
     }
+
+    internal Task<JsonDocument> ChannelAsync(string path, HttpMethod? method = null, object? body = null) =>
+        SendAsync(method ?? HttpMethod.Get, path, body, true);
 
     private Task<JsonDocument> GetAsync(string path) => SendAsync(HttpMethod.Get, path, null, true);
     private Task<JsonDocument> PostAsync(string path, object body, bool authenticated = true) => SendAsync(HttpMethod.Post, path, body, authenticated);

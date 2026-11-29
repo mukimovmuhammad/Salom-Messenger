@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -370,8 +371,16 @@ internal class DirectoryClient(context: Context) {
         }
     }
 
+    internal suspend fun publishChannelFile(channel: String, attachment: Attachment, caption: String, file: java.io.File) {
+        val path = "channels/$channel/media-posts/${attachment.id}?name=" + URLEncoder.encode(attachment.name, "UTF-8")
+        val request = mediaRequest(path).header("X-Salom-Caption", android.net.Uri.encode(caption))
+            .post(file.asRequestBody()).build()
+        transfer(request, "Не удалось отправить вложение") { Unit }
+    }
+
     internal suspend fun downloadAttachment(attachment: Attachment, file: java.io.File, progress: (Float) -> Unit) {
-        transfer(mediaRequest("attachments/${attachment.id}").build(), "Не удалось скачать файл. Проверь интернет и повтори") { response ->
+        val path = if (attachment.kind == "channel") "channel-posts/${attachment.id}/file" else "attachments/${attachment.id}"
+        transfer(mediaRequest(path).build(), "Не удалось скачать файл. Проверь интернет и повтори") { response ->
             val temporary = java.io.File(file.parentFile, "${attachment.id}.${UUID.randomUUID()}.part")
             val digest = java.security.MessageDigest.getInstance("SHA-256")
             val expected = response.header("X-Content-SHA256")
