@@ -1,0 +1,27 @@
+# Keep credentials, generated files, and user data out of this snapshot.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.sqlite*
+*.db
+*.dump
+*.log
+*.apk
+*.aab
+*.exe
+*.pyc
+__pycache__/
+secrets/
+backups/
+node_modules/
+.venv/
+google-services.json
+google_auth.xml
+*firebase-adminsdk*.json
+service-account*.json
+screenshots/

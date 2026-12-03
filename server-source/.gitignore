@@ -1,0 +1,75 @@
+# Python environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+# JavaScript dependencies and generated bundles
+node_modules/
+.npm/
+.next/
+.nuxt/
+coverage/
+dist/
+# Android / Gradle generated and machine-specific files
+.gradle/
+.gradle-home/
+.nuget-packages/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+*.idsig
+captures/
+.cxx/
+.externalNativeBuild/
+# Editors, temporary files, logs, and local databases
+.idea/
+.vscode/
+*.iml
+*.log
+*.tmp
+*.swp
+*.hprof
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.dump
+*.backup
+*.tar
+*.tar.gz
+.DS_Store
+Thumbs.db
+# Environment files and local-only credentials
+.env
+.env.*
+!.env.example
+.secrets/
+secrets/
+.ssh/
+id_rsa
+id_ed25519
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+# Local backups and database exports
+backups/
+*.sql.gz
+# Server-only Firebase credentials never belong in the APK or repository.
+*firebase-adminsdk*.json
+firebase-admin.json
+service-account*.json
+smtp*.json
+*app-password*.txt
+auth-secret*
