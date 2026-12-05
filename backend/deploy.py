@@ -10,6 +10,7 @@ REQUIRED_FILES = (
     "app.py",
     "auth.py",
     "database.py",
+    "groups.py",
     "media.py",
     "migrate_sqlite_to_postgres.py",
     "migrate_sqlite_to_postgres_prod.py",

@@ -54,7 +54,7 @@ class PostgresConnection:
         if ignored:
             normalized = re.sub(r"(?is)^INSERT\s+OR\s+IGNORE\s+INTO\s+", "INSERT INTO ", normalized, count=1).rstrip(";") + " ON CONFLICT DO NOTHING"
         normalized = normalized.replace("?", "%s")
-        if re.match(r"(?is)^INSERT\s+INTO\s+messages\b", normalized) and " RETURNING " not in normalized.upper():
+        if re.match(r"(?is)^INSERT\s+INTO\s+(?:messages|group_messages)\b", normalized) and " RETURNING " not in normalized.upper():
             normalized = normalized.rstrip(";") + " RETURNING id"
         return normalized
 
@@ -65,7 +65,7 @@ class PostgresConnection:
         cursor = self._connection.cursor(row_factory=_row_factory)
         cursor.execute(normalized, parameters)
         lastrowid = None
-        if re.match(r"(?is)^INSERT\s+INTO\s+messages\b", normalized) and " RETURNING " in normalized.upper():
+        if re.match(r"(?is)^INSERT\s+INTO\s+(?:messages|group_messages)\b", normalized) and " RETURNING " in normalized.upper():
             row = cursor.fetchone()
             lastrowid = row["id"] if row else None
         return CursorAdapter(cursor, lastrowid)

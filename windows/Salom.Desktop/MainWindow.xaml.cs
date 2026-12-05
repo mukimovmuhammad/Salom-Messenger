@@ -17,13 +17,27 @@ public partial class MainWindow : Window
     internal PhotoCache Photos { get; }
     internal string? PhotoCacheScope => _client.PhotoCacheScope;
     private VoiceBubble? _activeVoice;
+    private VideoNoteBubble? _activeVideoNote;
+    internal void ActivateVideoNote(VideoNoteBubble videoNote)
+    {
+        _activeVoice?.Stop();
+        if (_activeVideoNote != videoNote) _activeVideoNote?.Stop();
+        _activeVideoNote = videoNote;
+    }
     internal void ActivateVoice(VoiceBubble voice)
     {
+        _activeVideoNote?.Stop();
         if (_activeVoice != voice) _activeVoice?.Stop();
         _activeVoice = voice;
     }
     private readonly LocalChatStore _store = new();
     private readonly ObservableCollection<ChatItem> _chats = new();
+    private readonly DispatcherTimer _chatListClock = new() { Interval = TimeSpan.FromSeconds(15) };
+    private static readonly DependencyPropertyKey ChatListClockPropertyKey =
+        DependencyProperty.RegisterReadOnly(nameof(ChatListClock), typeof(DateTimeOffset), typeof(MainWindow),
+            new PropertyMetadata(DateTimeOffset.MinValue));
+    public static readonly DependencyProperty ChatListClockProperty = ChatListClockPropertyKey.DependencyProperty;
+    public DateTimeOffset ChatListClock => (DateTimeOffset)GetValue(ChatListClockProperty);
     private readonly ObservableCollection<ChatMessage> _messages = new();
     private readonly System.Windows.Forms.NotifyIcon _trayIcon;
     private ChatItem? _activeChat;
@@ -84,13 +98,6 @@ public partial class MainWindow : Window
         };
         _trayIcon.ContextMenuStrip.Items.Add("Открыть Салом", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
-        var closeToTray = new System.Windows.Forms.ToolStripMenuItem("Оставлять Салом в трее") { CheckOnClick = true, Checked = _preferences.CloseToTray };
-        closeToTray.CheckedChanged += (_, _) =>
-        {
-            _preferences.CloseToTray = closeToTray.Checked;
-            if (!_preferences.TrySave()) ShowToast("Не удалось сохранить настройку");
-        };
-        _trayIcon.ContextMenuStrip.Items.Add(closeToTray);
         var ringtone = new System.Windows.Forms.ToolStripMenuItem("Звук входящего звонка") { CheckOnClick = true, Checked = _preferences.IncomingRingtone };
         ringtone.CheckedChanged += (_, _) =>
         {
@@ -114,6 +121,16 @@ public partial class MainWindow : Window
             if (_notificationPeer is { } peerId) await OpenNotificationChatAsync(peerId);
         });
         ChatsList.ItemsSource = _chats;
+        _chatListClock.Tick += (_, _) => SetValue(ChatListClockPropertyKey, DateTimeOffset.UtcNow);
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                SetValue(ChatListClockPropertyKey, DateTimeOffset.UtcNow);
+                _chatListClock.Start();
+            }
+            else _chatListClock.Stop();
+        };
         MessagesList.ItemsSource = _messages;
         Loaded += Window_Loaded;
         Activated += (_, _) => { if (_client.HasSession) _ = SyncSelectedChatAsync(false); };
@@ -245,7 +262,18 @@ public partial class MainWindow : Window
         try
         {
             var found = await _client.SearchAsync(query);
-            if (found.Count == 0) { ShowToast("Ничего не найдено"); return; }
+            if (found.Count == 0)
+            {
+                var hits = await _client.SearchMessagesAsync(SearchBox.Text.Trim());
+                if (hits.Count == 0) { ShowToast("Ничего не найдено"); return; }
+                foreach (var hit in hits)
+                {
+                    if (_chats.All(c => c.Id != hit.PeerId))
+                        _chats.Insert(0, new ChatItem(hit.PeerId, string.IsNullOrWhiteSpace(hit.PeerName) ? "Собеседник" : hit.PeerName, "", hit.Text));
+                }
+                ChatsList.SelectedItem = _chats.FirstOrDefault(chat => chat.Id == hits[0].PeerId);
+                return;
+            }
             foreach (var person in found) if (_chats.All(c => c.Id != person.Id)) _chats.Insert(0, person);
             ChatsList.SelectedItem = _chats.FirstOrDefault(chat => found.Any(person => person.Id == chat.Id));
         }
@@ -263,6 +291,16 @@ public partial class MainWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(SearchBox.Text)) return;
         SearchBox.Text = "Поиск по @username"; SearchBox.Foreground = System.Windows.Media.Brushes.Gray; _searchPlaceholder = true;
+    }
+
+    private void Channels_Click(object sender, RoutedEventArgs e)
+    {
+        if (_client.HasSession) new ChannelsWindow(_client) { Owner = this }.ShowDialog();
+    }
+
+    private void Groups_Click(object sender, RoutedEventArgs e)
+    {
+        if (_client.HasSession) new GroupsWindow(_client) { Owner = this }.ShowDialog();
     }
 
     private async void ChatsList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
@@ -367,7 +405,12 @@ public partial class MainWindow : Window
                 return;
             }
             var chatIndex = _chats.IndexOf(peer);
-            if (chatIndex >= 0) _chats[chatIndex] = peer with { Preview = preview };
+            if (chatIndex >= 0)
+            {
+                var messageAt = new DateTimeOffset(message.Created).ToUnixTimeSeconds();
+                if (messageAt >= peer.LastMessageAt)
+                    _chats[chatIndex] = peer with { Preview = preview, LastMessageAt = messageAt };
+            }
             if (_activeChat?.Id == peerId)
             {
                 if (AddVisibleMessage(message) && PhotoCacheScope is { } scope)
@@ -407,7 +450,6 @@ public partial class MainWindow : Window
         _pendingCallInvite = callId;
         try
         {
-            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (!_client.HasSession || CallWindow.Active != null) return;
             var remaining = 45d;
             if (payload.TryGetProperty("expires_at", out var expires) && expires.TryGetDouble(out var timestamp))
@@ -420,8 +462,9 @@ public partial class MainWindow : Window
             if (accepted)
             {
                 _activeVoice?.Stop();
-                RestoreFromTray();
-                await CallWindow.AnswerIncomingAsync(_client, callId, callerName, this, video);
+                _activeVideoNote?.Stop();
+                CallWindow.AnswerIncoming(_client, callId, callerName, IsVisible ? this : null,
+                    video, prompt.AnswerWithVideo);
             }
             else if (!prompt.Expired && !string.IsNullOrWhiteSpace(callerId))
                 await _client.UpdateCallAsync(callId, "decline");
@@ -454,14 +497,16 @@ public partial class MainWindow : Window
         {
             if (Guid.TryParse(_client.NotificationOwner, out var owner) && Guid.TryParse(peerId, out var peer)
                 && DesktopNotificationActions.Muted(owner, peer)) return;
+            if (!_trayIcon.Visible) return;
             _notificationPeer = peerId;
             _trayIcon.ShowBalloonTip(4500, "Салом · " + title, preview, System.Windows.Forms.ToolTipIcon.Info);
         }
     }
 
-    private void RestoreFromTray()
+    internal void RestoreFromTray()
     {
         if (!IsVisible) Show();
+        _trayIcon.Visible = true;
         WindowState = WindowState.Maximized;
         Activate();
     }
@@ -1135,7 +1180,7 @@ public partial class MainWindow : Window
         await TransferAsync(async (progress, token) =>
         {
             await Photos.SaveAsync(scope, id, dialog.FileName, progress, token,
-                message.HasVoice ? message.AttachmentMime ?? "audio/mp4" : null);
+                message.HasVoice ? message.AttachmentMime ?? "audio/mp4" : message.HasVideoNote ? "video/mp4" : null);
             ShowToast("Файл сохранён");
         });
     }
@@ -1224,21 +1269,24 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (!_exitRequested && _preferences.CloseToTray && _client.HasSession)
+        base.OnClosing(e);
+        if (!e.Cancel && !_exitRequested && _client.HasSession && System.Windows.Application.Current is App { IsSessionEnding: false })
         {
             e.Cancel = true;
+            _trayIcon.Visible = false;
             Hide();
         }
-        base.OnClosing(e);
     }
 
     internal bool ShouldContinueNotifications => !_exitRequested && _client.HasSession;
 
     protected override void OnClosed(EventArgs e)
     {
+        _chatListClock.Stop();
         _updateWindow?.Close();
         _incomingPrompt?.EndRemote();
         _activeVoice?.Stop();
+        _activeVideoNote?.Stop();
         _transfer?.Cancel();
         _realtimeCancellation?.Cancel();
         _realtimeCancellation?.Dispose();
@@ -1252,4 +1300,13 @@ public partial class MainWindow : Window
         Toast.Text = message; Toast.Visibility = Visibility.Visible;
         await Task.Delay(3500); Toast.Visibility = Visibility.Collapsed;
     }
+}
+
+public sealed class ChatListTimeConverter : System.Windows.Data.IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+        values is [ChatItem chat, DateTimeOffset now] ? chat.LastMessageLabel(now) : "";
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, System.Globalization.CultureInfo culture) =>
+        throw new NotSupportedException();
 }

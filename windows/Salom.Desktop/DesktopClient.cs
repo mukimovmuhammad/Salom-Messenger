@@ -36,6 +36,7 @@ internal sealed class DesktopClient
 
     internal bool HasSession => !string.IsNullOrWhiteSpace(_session);
     internal string? NotificationOwner => HasSession ? _profileId : null;
+    internal string? ProfileId => _profileId;
     internal string? PhotoCacheScope => HasSession && !string.IsNullOrWhiteSpace(_profileId)
         ? _apiBase.AbsoluteUri + "\n" + _profileId : null;
     internal async Task SignInAsync(string name, string username)
@@ -93,7 +94,9 @@ internal sealed class DesktopClient
             var profile = item.GetProperty("profile");
             result.Add(new ChatItem(profile.GetProperty("id").GetString()!, profile.GetProperty("name").GetString()!,
                 profile.TryGetProperty("username", out var user) ? user.GetString() ?? "" : "", item.GetProperty("last_text").GetString() ?? "",
-                item.TryGetProperty("unread_count", out var unread) ? unread.GetInt32() : 0));
+                item.TryGetProperty("unread_count", out var unread) ? unread.GetInt32() : 0,
+                item.TryGetProperty("last_message_at", out var stamp) && stamp.TryGetDouble(out var seconds)
+                    ? (long)seconds : 0));
         }
         return result;
     }
@@ -104,6 +107,77 @@ internal sealed class DesktopClient
         return json.RootElement.GetProperty("profiles").EnumerateArray().Select(p => new ChatItem(
             p.GetProperty("id").GetString()!, p.GetProperty("name").GetString()!,
             p.TryGetProperty("username", out var user) ? user.GetString() ?? "" : "", "Новый чат")).ToList();
+    }
+
+    internal sealed record MessageHit(string PeerId, string PeerName, string SenderName, string Text, long Id);
+
+    internal async Task<List<MessageHit>> SearchMessagesAsync(string query)
+    {
+        using var json = await GetAsync("search/messages?q=" + Uri.EscapeDataString(query.Trim()));
+        var list = new List<MessageHit>();
+        foreach (var m in json.RootElement.GetProperty("messages").EnumerateArray())
+        {
+            var senderId = m.GetProperty("sender_id").GetString()!;
+            var mine = senderId == _profileId;
+            var peerId = mine ? m.GetProperty("recipient_id").GetString()! : senderId;
+            var senderName = m.TryGetProperty("sender_name", out var sn) ? sn.GetString() ?? "" : "";
+            list.Add(new MessageHit(peerId, mine ? "" : senderName, senderName, m.GetProperty("text").GetString() ?? "", m.GetProperty("id").GetInt64()));
+        }
+        return list;
+    }
+
+    internal sealed record GroupInfo(string Id, string Title, string Description, int Members, string MyRole);
+
+    internal sealed record GroupMessageInfo(long Id, string GroupId, string SenderId, string SenderName, string Text, bool Mine, string ReactionSummary);
+
+    internal async Task<List<GroupInfo>> GroupsAsync()
+    {
+        using var json = await GetAsync("groups");
+        return json.RootElement.GetProperty("groups").EnumerateArray().Select(g => new GroupInfo(
+            g.GetProperty("id").GetString()!, g.GetProperty("title").GetString()!,
+            g.TryGetProperty("description", out var d) ? d.GetString() ?? "" : "",
+            g.TryGetProperty("members", out var m) ? m.GetInt32() : 1,
+            g.TryGetProperty("my_role", out var r) ? r.GetString() ?? "member" : "member")).ToList();
+    }
+
+    internal async Task<GroupInfo> CreateGroupAsync(string title, string description)
+    {
+        using var json = await PostAsync("groups", new { title, description });
+        var root = json.RootElement;
+        return new GroupInfo(root.GetProperty("id").GetString()!, root.GetProperty("title").GetString()!,
+            root.TryGetProperty("description", out var d) ? d.GetString() ?? "" : "",
+            root.TryGetProperty("members", out var m) ? m.GetInt32() : 1,
+            root.TryGetProperty("my_role", out var r) ? r.GetString() ?? "owner" : "owner");
+    }
+
+    internal async Task<List<GroupMessageInfo>> GroupMessagesAsync(string groupId, long after = 0, int limit = 100)
+    {
+        using var json = await GetAsync($"groups/{groupId}/messages?after={after}&limit={limit}");
+        return json.RootElement.GetProperty("messages").EnumerateArray().Select(msg =>
+        {
+            var senderId = msg.GetProperty("sender_id").GetString()!;
+            var counts = msg.TryGetProperty("reaction_counts", out var rc) && rc.ValueKind == JsonValueKind.Object
+                ? string.Join(" ", rc.EnumerateObject().Take(3).Select(p => $"{p.Name} {p.Value.GetInt32()}")) : "";
+            return new GroupMessageInfo(msg.GetProperty("id").GetInt64(), groupId, senderId,
+                msg.TryGetProperty("sender_name", out var sn) ? sn.GetString() ?? "" : "",
+                msg.GetProperty("text").GetString() ?? "", senderId == _profileId, counts);
+        }).ToList();
+    }
+
+    internal async Task<GroupMessageInfo> SendGroupMessageAsync(string groupId, string text, string clientId)
+    {
+        using var json = await PostAsync($"groups/{groupId}/messages", new { text, client_id = clientId });
+        var root = json.RootElement;
+        var senderId = root.GetProperty("sender_id").GetString()!;
+        return new GroupMessageInfo(root.GetProperty("id").GetInt64(), groupId, senderId,
+            root.TryGetProperty("sender_name", out var sn) ? sn.GetString() ?? "" : "",
+            root.GetProperty("text").GetString() ?? "", senderId == _profileId, "");
+    }
+
+    internal async Task AddGroupMemberAsync(string groupId, string username)
+    {
+        using var json = await PostAsync($"groups/{groupId}/members", new { username });
+        _ = json;
     }
 
     internal async Task<ChatHistory> MessagesAsync(string peerId, long after, long eventsAfter)
@@ -261,16 +335,34 @@ internal sealed class DesktopClient
     internal async Task SignalCallAsync(string callId, string kind, JsonElement payload) =>
         _ = await PostAsync("calls/" + Uri.EscapeDataString(callId) + "/signal", new { kind, payload });
 
+    internal async Task PublishChannelFileAsync(string channel, Guid post, string filename, string caption)
+    {
+        if (_session is not { Length: > 0 } session) throw new InvalidOperationException("Сначала войдите в аккаунт.");
+        await using var file = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+        if (file.Length is < 1 or > MaxAttachmentBytes) throw new IOException("Размер файла должен быть от 1 байта до 25 МБ.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_apiBase,
+            $"channels/{channel}/media-posts/{post}?name=" + Uri.EscapeDataString(Path.GetFileName(filename))));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session);
+        request.Headers.TryAddWithoutValidation("X-Salom-Caption", Uri.EscapeDataString(caption));
+        request.Content = new StreamContent(file);
+        using var response = await _http.SendAsync(request, timeout.Token);
+        using var confirmed = await ReadJsonAsync(response);
+    }
+
+    internal Task DownloadChannelFileAsync(string scope, string post, string path, IProgress<int> progress, CancellationToken token) =>
+        DownloadAttachmentAsync(post, path, progress, token, scope, channelFile: true);
+
     internal Task DownloadPhotoAsync(string scope, string attachmentId, string destination, IProgress<int> progress,
         CancellationToken cancellationToken) => DownloadAttachmentAsync(attachmentId, destination, progress, cancellationToken, scope);
 
     internal async Task DownloadAttachmentAsync(string attachmentId, string destination, IProgress<int> progress,
-        CancellationToken cancellationToken, string? expectedPhotoScope = null)
+        CancellationToken cancellationToken, string? expectedPhotoScope = null, bool channelFile = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
         var token = timeout.Token;
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_apiBase, "attachments/" + Uri.EscapeDataString(attachmentId)));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_apiBase, channelFile ? $"channel-posts/{Uri.EscapeDataString(attachmentId)}/file" : "attachments/" + Uri.EscapeDataString(attachmentId)));
         var session = _session;
         if (string.IsNullOrWhiteSpace(session)) throw new InvalidOperationException("Сначала войдите в аккаунт.");
         if (expectedPhotoScope != null && (expectedPhotoScope != PhotoCacheScope || session != _session))
@@ -396,6 +488,9 @@ internal sealed class DesktopClient
                     photo.GetProperty("mime").GetString()!)).ToArray() : null);
     }
 
+    internal Task<JsonDocument> ChannelAsync(string path, HttpMethod? method = null, object? body = null) =>
+        SendAsync(method ?? HttpMethod.Get, path, body, true);
+
     private Task<JsonDocument> GetAsync(string path) => SendAsync(HttpMethod.Get, path, null, true);
     private Task<JsonDocument> PostAsync(string path, object body, bool authenticated = true) => SendAsync(HttpMethod.Post, path, body, authenticated);
     private async Task<JsonDocument> SendAsync(HttpMethod method, string path, object? body, bool authenticated, CancellationToken cancellationToken = default)
@@ -433,8 +528,16 @@ internal sealed class DesktopClient
     }
 }
 
-internal sealed record ChatItem(string Id, string Name, string Username, string Preview, int UnreadCount = 0)
+internal sealed record ChatItem(string Id, string Name, string Username, string Preview, int UnreadCount = 0, long LastMessageAt = 0)
 {
+    internal string LastMessageLabel(DateTimeOffset now)
+    {
+        if (LastMessageAt is <= 0 or > 253402300799) return "";
+        var message = DateTimeOffset.FromUnixTimeSeconds(LastMessageAt);
+        var local = message.LocalDateTime;
+        return now >= message && now - message < TimeSpan.FromMinutes(5) ? "недавно"
+            : local.ToString(local.Date == now.LocalDateTime.Date ? "HH:mm" : "dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    }
     public string Initial => string.IsNullOrWhiteSpace(Name) ? "С" : Name[..1].ToUpperInvariant();
     public string UnreadLabel => UnreadCount > 99 ? "99+" : UnreadCount.ToString();
     public System.Windows.Visibility UnreadVisibility => UnreadCount > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
@@ -464,7 +567,7 @@ internal sealed class ChatMessage
     public string? PendingStatus { get; init; }
     public Guid? ClientId { get; }
     public string Alignment => IsMine ? "Right" : "Left";
-    public string BubbleBrush => IsMine ? "#4D3D05" : "#202B38";
+    public string BubbleBrush => IsMine ? "#3A2858" : "#251F31";
     public string? AttachmentId { get; }
     public string? AttachmentName { get; }
     public string? AttachmentMime { get; }
@@ -478,7 +581,9 @@ internal sealed class ChatMessage
     public bool HasVoice => HasAttachment && (Voice != null ||
         (AttachmentName?.StartsWith("voice_", StringComparison.OrdinalIgnoreCase) == true &&
          Path.GetExtension(AttachmentName).Equals(".m4a", StringComparison.OrdinalIgnoreCase)));
-    public bool HasFile => HasAttachment && !HasVoice && !HasPhoto;
+    public bool HasVideoNote => HasAttachment && AttachmentMime == "video/mp4" &&
+        AttachmentName is { } name && name.StartsWith("salom_note_", StringComparison.Ordinal) && name.EndsWith(".mp4", StringComparison.Ordinal);
+    public bool HasFile => HasAttachment && !HasVoice && !HasPhoto && !HasVideoNote;
     public VoiceClip? Voice { get; }
     public bool HasText => !string.IsNullOrWhiteSpace(Text);
     public string Preview => HasText ? Text : HasPhoto ? "Фото" : AttachmentName ?? "Сообщение";

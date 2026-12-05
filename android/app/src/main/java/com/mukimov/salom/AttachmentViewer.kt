@@ -82,18 +82,20 @@ internal fun AttachmentViewer(attachment: Attachment, media: MediaFiles, onClose
     var preview by remember(attachment) { mutableStateOf<PreviewContent?>(null) }
     var error by remember(attachment) { mutableStateOf<String?>(null) }
     var attempt by remember(attachment) { mutableIntStateOf(0) }
+    var progress by remember(attachment) { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(attachment, attempt) {
         error = null
+        progress = 0f
         try {
+            val downloaded = media.file(attachment) { progress = it }
             preview = when (kind) {
                 PreviewKind.PHOTO -> PreviewContent.Photo(media.bitmap(attachment, 2400)
                     ?: throw DirectoryException("Не удалось прочитать изображение"))
                 PreviewKind.PDF -> withContext(Dispatchers.IO) {
-                    val file = media.file(attachment)
-                    PreviewContent.Pdf(file, file.withPdf { it.pageCount })
+                    PreviewContent.Pdf(downloaded, downloaded.withPdf { it.pageCount })
                 }
-                PreviewKind.TEXT, PreviewKind.MARKDOWN -> PreviewContent.Text(media.file(attachment))
+                PreviewKind.TEXT, PreviewKind.MARKDOWN -> PreviewContent.Text(downloaded)
             }
         } catch (failure: CancellationException) {
             throw failure
@@ -110,11 +112,13 @@ internal fun AttachmentViewer(attachment: Attachment, media: MediaFiles, onClose
             }
             is PreviewContent.Text -> TextPreview(content, kind == PreviewKind.MARKDOWN)
             null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (error == null) CircularProgressIndicator(color = Yellow)
+                if (error == null) MediaDownloadProgress(progress,
+                    if (kind == PreviewKind.PHOTO) Color.White else MaterialTheme.colorScheme.onSurface,
+                    Modifier.width(160.dp))
                 else Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(error.orEmpty(), color = if (kind == PreviewKind.PHOTO) Color.White else MaterialTheme.colorScheme.onSurface)
                     TextButton(onClick = { attempt++ }) {
-                        Text("Повторить", color = if (kind == PreviewKind.PHOTO) Yellow else MaterialTheme.colorScheme.onSurface)
+                        Text("Повторить", color = if (kind == PreviewKind.PHOTO) SalomAccent else MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = {
                         scope.launch {

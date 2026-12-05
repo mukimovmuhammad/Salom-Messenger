@@ -153,3 +153,32 @@ class PushDispatcher:
                  time.time() + min(2 ** attempts, 8), code, call['id']))
         log.warning('FCM call push not accepted (%s), attempt %d', code, attempts)
         return True
+
+    def notify_channels(self, subscriber_ids, channel_title, body, channel_id):
+        """Best-effort FCM fan-out to channel subscribers (no durable queue)."""
+        if not self.configured or not subscriber_ids:
+            return
+        ids = list(dict.fromkeys(subscriber_ids))
+        with self.connect() as db:
+            rows = db.execute(
+                'SELECT token FROM push_tokens WHERE profile_id IN (%s)'
+                % ','.join('?' * len(ids)), ids).fetchall()
+            tokens = [row['token'] for row in rows]
+        for token in tokens:
+            payload = {'message': {'token': token, 'data': {
+                'type': 'channel', 'channel_id': channel_id,
+                'title': channel_title[:80], 'body': body[:180]},
+                'android': {'priority': 'HIGH', 'ttl': '86400s',
+                            'restricted_package_name': 'com.mukimov.salom'}}}
+            try:
+                response = self.session.post(
+                    'https://fcm.googleapis.com/v1/projects/' + self.project + '/messages:send',
+                    json=payload, timeout=8)
+                if response.status_code == 200:
+                    continue
+                codes = [detail.get('errorCode') for detail in response.json().get('error', {}).get('details', []) if isinstance(detail, dict)]
+                if 'UNREGISTERED' in codes:
+                    with self.connect() as db:
+                        db.execute('DELETE FROM push_tokens WHERE profile_id=? AND token=?', (ids[0], token))
+            except Exception:
+                pass

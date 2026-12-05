@@ -24,11 +24,14 @@ internal sealed class PhotoCache(string root,
             finally { _decodes.Release(); }
         });
 
+    internal Task<string> VideoNoteAsync(string scope, string id, IProgress<int> progress, CancellationToken token) =>
+        UseAsync(scope, id, progress, token, Task.FromResult, ".mp4");
+
     internal Task<string> VoiceAsync(string scope, string id, bool aac, IProgress<int> progress, CancellationToken token) =>
         UseAsync(scope, id, progress, token, Task.FromResult, aac ? ".aac" : ".m4a");
 
     internal Task SaveAsync(string scope, string id, string destination, IProgress<int> progress, CancellationToken token,
-        string? voiceMime = null) =>
+        string? cacheMime = null) =>
         UseAsync(scope, id, progress, token, async path =>
         {
             var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".part";
@@ -42,7 +45,7 @@ internal sealed class PhotoCache(string root,
             }
             finally { File.Delete(temporary); }
             return true;
-        }, voiceMime == null ? "" : voiceMime == "audio/aac" ? ".aac" : ".m4a");
+        }, cacheMime switch { "audio/aac" => ".aac", "video/mp4" => ".mp4", null => "", _ => ".m4a" });
 
     private async Task<T> UseAsync<T>(string scope, string id, IProgress<int> progress, CancellationToken token, Func<string, Task<T>> use, string suffix = "")
     {
@@ -86,7 +89,7 @@ internal sealed class PhotoCache(string root,
             try
             {
                 var oldest = new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories)
-                    .Where(file => (file.Extension is "" or ".aac" or ".m4a") &&
+                    .Where(file => (file.Extension is "" or ".aac" or ".m4a" or ".mp4") &&
                         Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "N", out _))
                     .OrderBy(file => file.LastWriteTimeUtc).ToArray();
                 var total = oldest.Sum(file => file.Exists ? file.Length : 0);

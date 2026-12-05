@@ -61,7 +61,7 @@ internal fun readContacts(context: Context): List<PhoneContact> {
 
 @Composable
 internal fun PhoneContacts(context: Context, accounts: List<SalomAccount> = emptyList(), onOpenAccount: (SalomAccount) -> Unit = {}) {
-    val accent = Color(0xFFFFC400)
+    val accent = MaterialTheme.colorScheme.primary
     var granted by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) }
     var asked by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -104,7 +104,7 @@ internal fun PhoneContacts(context: Context, accounts: List<SalomAccount> = empt
             smartSearchScore(search, contact.name, account?.username.orEmpty(), contact.number)?.let { contact to it }
         }.sortedBy { it.second }.map { it.first }
     }
-    val palette = remember { listOf(Color(0xFFFFE9A6), Color(0xFFDFEBDD), Color(0xFFEADFF4), Color(0xFFDDEAF6), Color(0xFFFFE4D2)) }
+    val palette = remember { listOf(Color(0xFFE9DDFF), Color(0xFFDFEBDD), Color(0xFFEADFF4), Color(0xFFDDEAF6), Color(0xFFFFE4D2)) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

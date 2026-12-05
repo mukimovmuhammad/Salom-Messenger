@@ -5,5 +5,6 @@ class SalomApplication : android.app.Application() {
     override fun onCreate() {
         super.onCreate()
         PushNotifications.createChannel(this)
+        UpdateCheckWorker.schedule(this)
     }
 }

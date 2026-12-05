@@ -1,6 +1,6 @@
 # SALOM Desktop client
 
-The WPF client targets Windows x64 with .NET 10. It provides the SALOM dark interface, Google sign-in flow, people search, text chats, local SQLite history, a per-Windows-user DPAPI-protected session token, an account-wide authenticated WebSocket subscription with reconnect and catch-up sync, bounded file upload/download using the server's private attachment routes, and Windows tray-balloon notifications when the window is in the background. One-to-one voice/video calls use WebRTC in WebView2 with authenticated SALOM call signaling shared with Android.
+The WPF client targets Windows x64 with .NET 10. It supports Google or email-code sign-in, people search, direct chats, groups and channels, and local SQLite history. Sessions are protected with per-user Windows DPAPI. The client uses authenticated WebSocket events and catches up after reconnecting. The notification process handles incoming messages and calls while the main window is closed. Calls use WebRTC in WebView2.
 
 ## Configuration
 
@@ -20,6 +20,6 @@ dotnet restore windows/Salom.Desktop/Salom.Desktop.csproj
 dotnet publish windows/Salom.Desktop/Salom.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-The installer build script is `windows/build-installer.ps1`. It creates an unsigned self-contained per-user setup package that installs into LocalAppData and adds Start menu and desktop shortcuts. Desktop attachments currently send and download files up to 25 MiB; inline previews and Windows voice-message recording are not implemented. The app requires the Microsoft Edge WebView2 Runtime for calls. Android-to-Windows calls, OAuth, live API/WebSocket, attachment access-control, and notification behavior still require owner testing. Do not describe the Windows client as release-ready until those checks are completed.
+The installer build script is `windows/build-installer.ps1`. It creates an unsigned, self-contained, per-user installer under `outputs/`. It installs into LocalAppData and adds Start menu and desktop shortcuts. For Google sign-in, supply `-OAuthConfigPath` with the owner's local client configuration or `-GoogleOAuthJsonPath` with the Google Desktop OAuth JSON. Keep both files outside Git.
 
-See `docs/0.15.1-allowcookie-test.md` for the owner/friend test checklist and current package notes.
+Photos, voice messages and video notes can be opened or played from the chat. The built-in updater verifies the installer SHA-256 before starting it. See [the project README](../README.md) for current download links and validation status.

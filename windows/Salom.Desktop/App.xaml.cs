@@ -13,6 +13,9 @@ public partial class App : System.Windows.Application
     private bool _continueInBackground;
     private bool _openingFromBackground;
     private bool _sessionEnding;
+    private EventWaitHandle? _restoreWindow;
+    private RegisteredWaitHandle? _restoreRegistration;
+    internal bool IsSessionEnding => _sessionEnding;
     private Guid? _pendingPeer;
     private TaskCompletionSource<Guid?>? _coldActivation;
     private bool _openUpdate;
@@ -46,10 +49,21 @@ public partial class App : System.Windows.Application
                 _pendingPeer = peer;
             if (e.Args.SequenceEqual(new[] { "--open-update" })) _openUpdate = true;
 
-            _instance = DesktopInstance.Acquire(executable, foreground: true);
-            if (_instance == null) { Shutdown(); return; }
+            _restoreWindow = DesktopInstance.CreateRestoreEvent(executable);
+            _instance = DesktopInstance.Acquire(executable, foreground: true, wait: TimeSpan.Zero);
+            if (_instance == null)
+            {
+                _restoreWindow.Set();
+                _instance = DesktopInstance.Acquire(executable, foreground: true);
+                if (_instance == null) { Shutdown(); return; }
+            }
             var window = new MainWindow();
             MainWindow = window;
+            _restoreWindow.Reset();
+            _restoreRegistration = ThreadPool.RegisterWaitForSingleObject(_restoreWindow, (_, _) =>
+            {
+                if (!Dispatcher.HasShutdownStarted) _ = Dispatcher.InvokeAsync(window.RestoreFromTray);
+            }, null, Timeout.Infinite, executeOnlyOnce: false);
             window.Closed += (_, _) =>
             {
                 _continueInBackground = !_sessionEnding && window.ShouldContinueNotifications;
@@ -118,6 +132,8 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _restoreRegistration?.Unregister(null);
+        _restoreWindow?.Dispose();
         ToastNotificationManagerCompat.OnActivated -= ToastActivated;
         if (_continueInBackground) _instance?.StopBackground.Reset();
         _instance?.Dispose();

@@ -11,6 +11,7 @@ public partial class IncomingCallPrompt : Window
     private SoundPlayer? _ringer;
     private Stream? _ringStream;
     internal bool Expired { get; private set; }
+    internal bool AnswerWithVideo { get; private set; }
 
     internal IncomingCallPrompt(string name, bool video, TimeSpan remaining, bool ring)
     {
@@ -18,7 +19,8 @@ public partial class IncomingCallPrompt : Window
         WindowAppearance.UseDarkCaption(this);
         CallKind.Text = video ? "Входящий видеозвонок" : "Входящий аудиозвонок";
         CallName.Text = name;
-        CallPermission.Text = video ? "При ответе включатся микрофон и камера." : "При ответе включится микрофон.";
+        CallPermission.Text = video ? "Камера включится только при ответе с видео." : "При ответе включится микрофон.";
+        VideoAnswer.Visibility = video ? Visibility.Visible : Visibility.Collapsed;
         _expiry = new DispatcherTimer { Interval = remaining };
         _expiry.Tick += (_, _) => EndRemote();
         Loaded += (_, _) =>
@@ -61,6 +63,12 @@ public partial class IncomingCallPrompt : Window
         Expired = true;
         StopRinging();
         Close();
+    }
+
+    private void AcceptVideo_Click(object sender, RoutedEventArgs e)
+    {
+        AnswerWithVideo = true;
+        Accept_Click(sender, e);
     }
 
     private void Accept_Click(object sender, RoutedEventArgs e)

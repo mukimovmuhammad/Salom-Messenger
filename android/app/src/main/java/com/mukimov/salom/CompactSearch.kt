@@ -31,7 +31,7 @@ internal fun CompactSearch(value: String, onChange: (String) -> Unit, placeholde
         onValueChange = onChange,
         singleLine = true,
         textStyle = TextStyle(color = colors.onSurface, fontSize = 14.sp, lineHeight = 20.sp),
-        cursorBrush = SolidColor(Color(0xFFFFC400)),
+        cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)

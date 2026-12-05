@@ -17,9 +17,9 @@
             </Grid>
             <TextBlock x:Name="VoiceTime" Text="0:00" FontSize="11" Foreground="#D5DEE8"/>
         </StackPanel>
-        <Button Grid.Column="2" Width="30" Height="32" Padding="7" Background="#334353"
+        <Button Grid.Column="2" Width="30" Height="32" Padding="7" Background="#2E2D38"
                 Click="Save_Click" ToolTip="Скачать голосовое" AutomationProperties.Name="Скачать голосовое">
-            <Path Stroke="#EDF1F5" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+            <Path Stroke="#EDEBF4" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round"
                   StrokeEndLineCap="Round" Stretch="Uniform" Data="M8 1 V11 M4 7 L8 11 L12 7 M2 12 V15 H14 V12"/>
         </Button>
     </Grid>

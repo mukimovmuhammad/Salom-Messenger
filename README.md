@@ -1,54 +1,67 @@
-# Салом / Salom
+# SALOM Messenger
 
-Native Android messenger prototype with a saturated yellow accent. The repository remains named `chatter`.
+Салом — мессенджер для Android и Windows. Вход через Google или код на email, поиск по @username, личные чаты, группы и каналы. Поддерживает реакции, голосовые сообщения, видеокружки, фотоальбомы, документы и аудио- и видеозвонки.
 
-## Current version — 0.11.0
+**Текущая версия — 0.18.5** (Android `versionCode 50`). Доступна на [сайте SALOM](https://mukimov.site/#install) и через [встроенное обновление](https://mukimov.site/salom/version.json).
 
-The `android` project contains Salom (`com.mukimov.salom`): Google sign-in and a unique username, real device contacts with runtime permission and background loading, private Saved Messages, profile editing, and light/dark themes. Fictional contacts and demo labels were removed in 0.2.0. The default build is an R8-optimized release. See [the 0.2 notes](docs/salom-v0.2.md).
+| Платформа | Файлы | Требования |
+| --- | --- | --- |
+| Android | [Universal](https://mukimov.site/salom/salom-0.18.5.apk), [ARM32](https://mukimov.site/salom/salom-0.18.5-armeabi-v7a.apk), [ARM64](https://mukimov.site/salom/salom-0.18.5-arm64-v8a.apk) | Android 7.0 и новее |
+| Windows | [Setup.exe](https://mukimov.site/salom/SALOM-0.18.5-Release-Setup.exe) | Windows 11 x64, WebView2 для звонков |
 
-Version 0.2.1 makes the toolbar, search, bottom navigation, chat rows and profile more compact. See [layout notes](docs/salom-v0.2.1.md).
+[Размеры и SHA-256 опубликованных файлов](https://mukimov.site/salom/site-release-0.18.5.json). Android APK подписаны действующим ключом релиза. У Windows-установщика нет подписи Authenticode.
 
-Version 0.3.0 adds a local @username profile/search example, native invitation sharing, and softer chat styling. APK download page is hosted at https://mukimov.site/. See [release notes and scope](docs/salom-v0.3.md).
+## Что вошло в 0.18.5
 
-Version 0.3.1 added local prefix Smart Search, contact status routing and bottom-aligned short conversations. See [scope and checks](docs/salom-v0.3.1.md).
+- Группы на Windows и фоновая доставка уведомлений о сообщениях и звонках после закрытия окна.
+- Видеокружки в чате Windows, крупнее предпросмотр записи на Android и просмотр без рамки. Карточки медиа показывают ход скачивания.
+- Время последнего сообщения в списке чатов на обеих платформах. Android проверяет новые версии в фоне.
+- Векторные иконки категорий каналов, короткие анимации реакций и компактное меню сообщений на Android.
 
-Version 0.4.0 connects usernames to the shared authenticated server directory, so different installations can find each other. Both installations need to update and launch online. See [0.4 scope, deployment and checks](docs/salom-v0.4.md).
+Загрузка через Windows-клиент и установка 0.18.5 поверх 0.18.4 проверены. Подпись APK совпадает с 0.18.3. Установку с 0.18.3 и доставку фонового уведомления о релизе на телефоне ещё предстоит проверить.
 
-Version 0.5.0 adds authenticated text messaging between devices and system-bar/keyboard insets throughout the app. See [0.5 scope and validation](docs/salom-v0.5.md).
+## Структура репозитория
 
-Public display name and username synchronize to the Salom directory. Google sign-in verifies ownership; its email and Firebase UID are stored privately by the API and are excluded from public search results. Address books and Saved Messages remain on the device. Revocable device sessions protect profile updates and messages; existing installation credentials work until Google is connected to their profile. Messages are stored on the server and transferred over HTTPS; end-to-end encryption and calls are not implemented. Version 0.6.0 adds Firebase Cloud Messaging notifications, authenticated device-token registration, a durable server outbox and opening the matching chat on tap. It requires Android 7.0 or newer. See [0.6 scope and checks](docs/salom-v0.6.md). Device contacts are not presented as verified registered Salom users.
+| Каталог | Назначение |
+| --- | --- |
+| [android](android/) | Android-клиент на Kotlin и Jetpack Compose |
+| [windows](windows/) | WPF-клиент, Setup.exe и тесты |
+| [backend](backend/) | FastAPI, PostgreSQL, Redis, WebSocket, Firebase и интеграция TURN |
+| [download-page](download-page/) | Страница загрузки, правовые страницы и публикация файлов |
+| [ops](ops/) | Конфигурация Nginx и systemd, развёртывание и резервное копирование |
+| [tools](tools/) · [docs](docs/) | Сценарии сборки, проверки и документация |
 
-Version 0.7.0 adds server-verified update status in Settings, APK download with progress, integrity/signature checks and Android installation. See [0.7 update behavior](docs/salom-v0.7.md).
+## Локальная сборка и тесты
 
-Version 0.9.0 replaces registration forms with one native Google sign-in button. First-time users choose an available username; returning users recover their server profile and conversations. Existing profiles connect Google without changing their ID. SMS, emailed codes and custom passwords are no longer supported. See [Google setup and validation](docs/salom-v0.9.md).
-
-Version 0.10.0 adds compact chat controls, real photo/video/file attachments and per-user clear history. See [attachment limits and checks](docs/salom-v0.10.md).
-
-Version 0.10.1 adds the supplied notification sound for foreground and background messages. See [sound migration and checks](docs/salom-v0.10.1.md).
-
-Version 0.11.0 refreshes the native chat and adds explicit voice recording, draft playback and an inline audio player. See [voice behavior and manual device checks](docs/salom-v0.11.md).
-
-## Verified development baseline
-
-- Kotlin 2.4.21 and Jetpack Compose, Android Gradle Plugin 8.13.2, Gradle 8.13, JDK 21.
-- Native APK builds without Android Studio or an emulator.
-- Installation, launch, Compose rendering, button interaction, and relaunch verified on an itel C671L running Android 14.
-- A repeated offline build, USB installation, and launch completed in 59.3 seconds on the development PC. The unchanged build took 48 seconds; this is not a benchmark for future code changes.
-
-The `diagnostics/android-smoke` app remains the original environment test. The build script now targets `android` by default.
-
-## Build, install, and open on the connected phone
-
-Run from PowerShell at the repository root:
+**Android.** Установи JDK 21 и Android SDK с платформой `android-36.1`. Используй Gradle Wrapper из репозитория. Для установки debug-сборки на подключённый телефон есть `tools/build-install.ps1`.
 
 ```powershell
-.\tools\build-install.ps1
+Set-Location android
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
 ```
 
-Authorize USB debugging on the phone. With multiple devices, pass `-DeviceSerial`. Use `-Offline` after all dependencies have been downloaded. The script stops if the build, installation, or launch fails. It generates an ignored `local.properties` pointing to the local Android SDK.
+Подписанный APK собирает `tools/build-android-release.ps1` из защищённого профиля владельца. См. [подпись Android](docs/release-signing.md).
 
-Build source and wrapper files are backed up in Git; downloaded libraries, virtual environments, machine paths, caches, logs, APK/AAB artifacts, and local databases are excluded. Built APK files can be distributed separately.
+**Windows.** Установи .NET 10 SDK. Команды ниже запускаются из корня репозитория.
 
-## Server
+```powershell
+dotnet build windows/Salom.Desktop/Salom.Desktop.csproj
+dotnet run --project windows/Salom.Policy.Tests/Salom.Policy.Tests.csproj
+dotnet run --project windows/Salom.Photo.Tests/Salom.Photo.Tests.csproj
+node --test windows/Salom.Policy.Tests/call-web.test.cjs
+```
 
-See [the server readiness report](docs/server-readiness.md). The audit was read-only: no existing service, firewall rule, package, or database was modified.
+Для Setup используй [windows/build-installer.ps1](windows/build-installer.ps1) и локальную конфигурацию Google OAuth. См. [настройку Windows](windows/README.md).
+
+**Backend.** Создай виртуальное окружение Python, установи зависимости из `backend/requirements.lock`, затем из каталога `backend` запусти `python -m unittest discover -p 'test_*.py'`. Тесты используют изолированные данные. Скрипты `qa_*_live.py` предназначены для отдельно согласованной проверки рабочего API. См. [backend](backend/README.md) и [развёртывание](docs/new-vps-production-runbook.md).
+
+## Восстановление проекта
+
+```console
+git clone https://github.com/mukimovmuhammad/Salom-Messenger.git
+cd Salom-Messenger
+```
+
+Git хранит исходники, тесты, ресурсы, миграции и сценарии сборки. Для полного восстановления отдельно нужны резервные копии PostgreSQL и вложений, настройки сервера и доступ к ключу подписи Android. Храни рабочие токены, сервисные ключи, ключи подписи и пользовательские данные в защищённом хранилище владельца. См. [резервное копирование и восстановление](docs/backup-and-restore.md).
+
+Каждый публичный релиз требует явного согласия владельца. Правило зафиксировано в [AGENTS.md](AGENTS.md).

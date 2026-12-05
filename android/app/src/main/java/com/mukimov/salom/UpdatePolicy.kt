@@ -18,6 +18,11 @@ internal data class AppRelease(val version: String, val code: Long, val minSdk: 
 }
 
 internal enum class ReleaseRelation { CURRENT, NEWER_AVAILABLE, LOCAL_AHEAD, INCOMPATIBLE }
+
+internal fun shouldAnnounceUpdate(localCode: Long, localVersion: String, sdk: Int,
+                                  release: AppRelease, announcedCode: Long): Boolean =
+    release.code > announcedCode && releaseRelation(localCode, localVersion, sdk, release) == ReleaseRelation.NEWER_AVAILABLE
+
 internal fun releaseRelation(localCode: Long, localVersion: String, sdk: Int, release: AppRelease): ReleaseRelation {
     // A version code identifies a build. Conflicting labels are not a trustworthy "latest" result.
     require(release.code != localCode || release.version == localVersion)

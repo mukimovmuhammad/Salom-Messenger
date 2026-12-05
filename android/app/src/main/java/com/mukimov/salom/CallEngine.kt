@@ -18,6 +18,9 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.RtpParameters
+import org.webrtc.RtpSender
+import org.webrtc.RTCStats
+import org.webrtc.RTCStatsReport
 import org.webrtc.audio.JavaAudioDeviceModule
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
@@ -29,6 +32,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /** Peer connection with optional, explicitly enabled video. Media stays between the two devices; only SDP/ICE is relayed by SALOM. */
 internal class CallEngine(
@@ -56,6 +63,8 @@ internal class CallEngine(
     private var textureHelper: SurfaceTextureHelper? = null
     private var videoSource: VideoSource? = null
     private var videoTrack: VideoTrack? = null
+    private var audioSender: RtpSender? = null
+    private var videoSender: RtpSender? = null
     val hasLocalVideo: Boolean get() = videoTrack != null
     private var remoteVideo: VideoTrack? = null
     private var localRenderer: CallVideoView? = null
@@ -145,11 +154,8 @@ internal class CallEngine(
         }) ?: error("Не удалось создать аудиозвонок")
         source = factory.createAudioSource(MediaConstraints())
         track = factory.createAudioTrack("salom-audio", source).also { it.setEnabled(true) }
-        peer?.addTrack(track, listOf("salom-call"))?.let { sender ->
-            val parameters = sender.parameters
-            parameters.encodings.forEach { it.bitratePriority = 2.0 }
-            sender.setParameters(parameters)
-        }
+        audioSender = peer?.addTrack(track, listOf("salom-call"))
+        configureSender(audioSender, videoTrack = false)
         if (video) {
             runCatching {
                 val enumerator = Camera2Enumerator(app)
@@ -163,18 +169,35 @@ internal class CallEngine(
                 camera!!.initialize(textureHelper, app, videoSource!!.capturerObserver)
                 camera!!.startCapture(1280, 720, 30)
                 videoTrack = factory.createVideoTrack("salom-video", videoSource).also { it.setEnabled(true) }
-                peer?.addTrack(videoTrack, listOf("salom-call"))?.let { sender ->
-                    val parameters = sender.parameters
-                    parameters.degradationPreference = RtpParameters.DegradationPreference.BALANCED
-                    parameters.encodings.forEach { it.maxBitrateBps = 2_000_000; it.maxFramerate = 30 }
-                    if (!sender.setParameters(parameters)) trace("video_limits_unavailable")
-                }
+                videoSender = peer?.addTrack(videoTrack, listOf("salom-call"))
+                configureSender(videoSender, videoTrack = true)
                 localRenderer?.let { videoTrack?.addSink(it) }
             }.onFailure { android.util.Log.w("SalomCall", "Camera setup failed", it); reportState("video_unavailable") }
         }
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         if (Build.VERSION.SDK_INT >= 31) audioManager.clearCommunicationDevice()
         else audioManager.isSpeakerphoneOn = false
+    }
+
+    private fun configureSender(sender: RtpSender?, videoTrack: Boolean) {
+        if (sender == null) return
+        runCatching {
+            val parameters = sender.parameters
+            if (parameters.encodings.isEmpty()) return
+            if (videoTrack) {
+                parameters.degradationPreference = RtpParameters.DegradationPreference.BALANCED
+                parameters.encodings.forEach {
+                    it.maxBitrateBps = 2_000_000
+                    it.maxFramerate = 30
+                }
+            } else parameters.encodings.forEach { it.bitratePriority = 2.0 }
+            if (!sender.setParameters(parameters)) trace("rtp_limits_unavailable video=$videoTrack")
+        }.onFailure { trace("rtp_limits_unavailable video=$videoTrack") }
+    }
+
+    private fun refreshSenderLimits() {
+        configureSender(audioSender, videoTrack = false)
+        configureSender(videoSender, videoTrack = true)
     }
 
     fun createOffer() {
@@ -192,24 +215,24 @@ internal class CallEngine(
                 recovery?.cancel()
                 recovery = null
                 reportState("connected")
-                stats?.cancel()
-                stats = scope.launch {
-                    delay(2_000)
-                    peer?.getStats { report ->
-                        val values = report.statsMap.values
-                        val codecs = values.filter { it.type == "codec" }.mapNotNull {
-                            (it.members["mimeType"] as? String)?.takeIf { kind -> kind.startsWith("video/") || kind == "audio/opus" }
-                        }.distinct()
-                        val pairId = values.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String
-                        val pair = pairId?.let { report.statsMap[it] }
-                        val candidate = pair?.members?.get("localCandidateId") as? String
-                        val route = candidate?.let { report.statsMap[it]?.members?.get("candidateType") }
-                        val rtt = (pair?.members?.get("currentRoundTripTime") as? Number)?.toDouble()
-                        if (!closed) trace("quality codecs=$codecs route=$route rtt_ms=${rtt?.times(1_000)?.toInt()}")
+                if (video && stats?.isActive != true) {
+                    val connection = peer ?: return
+                    stats = scope.launch(Dispatchers.Main) {
+                        delay(2_000)
+                        while (isActive && !closed && peer === connection) {
+                            val report = withTimeoutOrNull(3_000) {
+                                suspendCancellableCoroutine<RTCStatsReport> { result ->
+                                    connection.getStats { result.resume(it) }
+                                }
+                            }
+                            if (report != null && !closed) reportVideoQuality(report)
+                            delay(6_000)
+                        }
                     }
                 }
             }
             PeerConnection.IceConnectionState.DISCONNECTED, PeerConnection.IceConnectionState.FAILED -> {
+                stats?.cancel()
                 if (!wasConnected) {
                     if (state == PeerConnection.IceConnectionState.FAILED) reportState("failed")
                     return
@@ -233,10 +256,40 @@ internal class CallEngine(
                     }
                 }
             }
-            PeerConnection.IceConnectionState.CHECKING -> reportState(if (wasConnected) "reconnecting" else "connecting")
-            PeerConnection.IceConnectionState.CLOSED -> reportState("ended")
+            PeerConnection.IceConnectionState.CHECKING -> {
+                stats?.cancel()
+                reportState(if (wasConnected) "reconnecting" else "connecting")
+            }
+            PeerConnection.IceConnectionState.CLOSED -> {
+                stats?.cancel()
+                reportState("ended")
+            }
             else -> Unit
         }
+    }
+
+    private fun reportVideoQuality(report: RTCStatsReport) {
+        val entries = report.statsMap
+        fun referenced(stat: RTCStats?, key: String) = (stat?.members?.get(key) as? String)?.let(entries::get)
+        fun number(stat: RTCStats?, key: String, scale: Double = 1.0): Long? =
+            (stat?.members?.get(key) as? Number)?.toDouble()?.takeIf { it.isFinite() }?.times(scale)?.toLong()
+        fun videoReport(type: String) = entries.values.firstOrNull {
+            it.type == type && (it.members["kind"] ?: it.members["mediaType"]) == "video"
+        }
+        fun dimensions(stat: RTCStats?, width: String, height: String) =
+            "${number(stat, width)}x${number(stat, height)}@${number(stat, "framesPerSecond")}"
+        val outbound = videoReport("outbound-rtp")
+        val inbound = videoReport("inbound-rtp")
+        val source = referenced(outbound, "mediaSourceId")
+        val transport = referenced(outbound ?: inbound, "transportId")
+            ?: entries.values.firstOrNull { it.type == "transport" && it.members.containsKey("selectedCandidatePairId") }
+        val pair = referenced(transport, "selectedCandidatePairId")
+        val route = referenced(pair, "localCandidateId")?.members?.get("candidateType")
+        val codec = referenced(outbound, "codecId")?.members?.get("mimeType")
+        trace("quality codec=$codec route=$route rtt_ms=${number(pair, "currentRoundTripTime", 1_000.0)} " +
+            "available_kbps=${number(pair, "availableOutgoingBitrate", .001)} limited=${outbound?.members?.get("qualityLimitationReason")} " +
+            "capture=${dimensions(source, "width", "height")} send=${dimensions(outbound, "frameWidth", "frameHeight")} " +
+            "receive=${dimensions(inbound, "frameWidth", "frameHeight")} lost=${number(inbound, "packetsLost")} freezes=${number(inbound, "freezeCount")}")
     }
 
     private fun createOffer(connection: PeerConnection, restarting: Boolean) {
@@ -283,7 +336,11 @@ internal class CallEngine(
                             remoteDescriptionReady = true
                             trace("remote_sdp=$kind")
                             drainIce(connection)
-                            if (kind == "offer") createAnswer() else negotiationInProgress = false
+                            if (kind == "offer") createAnswer()
+                            else {
+                                negotiationInProgress = false
+                                refreshSenderLimits()
+                            }
                         }
                     }
                     override fun onSetFailure(error: String) { negotiationFailed(wasConnected) }
@@ -322,6 +379,7 @@ internal class CallEngine(
                         if (closed) return@launch
                         lastLocalSdp = description
                         negotiationInProgress = false
+                        if (description.type == SessionDescription.Type.ANSWER) refreshSenderLimits()
                         sendSdp(description, retryable = wasConnected)
                     }
                 }
@@ -396,6 +454,7 @@ internal class CallEngine(
         runCatching { videoSource?.dispose() }
         runCatching { track?.dispose() }
         runCatching { source?.dispose() }
+        audioSender = null; videoSender = null
         camera = null; textureHelper = null; videoTrack = null; videoSource = null; track = null; source = null; peer = null
         runCatching {
             if (Build.VERSION.SDK_INT >= 31) audioManager.clearCommunicationDevice()

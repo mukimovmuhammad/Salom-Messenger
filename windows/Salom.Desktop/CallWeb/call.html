@@ -7,22 +7,22 @@
 body{margin:0}
 .stage{position:fixed;inset:0;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 25%,#302631,#151218 65%)}
 .remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.avatar{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(92px,28vmin,152px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#392d3a;border:1px solid #584557;color:#ffc400;font-size:clamp(34px,12vmin,60px);font-weight:650;user-select:none}
+.avatar{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(92px,28vmin,152px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#35254b;border:1px solid #5e447b;color:#b89cff;font-size:clamp(34px,12vmin,60px);font-weight:650;user-select:none}
 .tap{position:absolute;inset:0;background:none;border:0;padding:0;color:inherit}
-.tap:focus-visible{outline:2px solid #ffc400;outline-offset:-4px}
+.tap:focus-visible{outline:2px solid #b89cff;outline-offset:-4px}
 .shade{position:absolute;inset:0;background:linear-gradient(#101017d9,transparent 31%,transparent 67%,#101017e4);pointer-events:none}
 header{position:absolute;top:0;left:0;right:0;text-align:center;padding:clamp(12px,4vh,30px) 18px 0;pointer-events:none;text-shadow:0 1px 8px #0009}
 h1{margin:0;font-size:clamp(19px,5vmin,31px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-time{display:block;margin-top:3px;color:#ffcc33;font-variant-numeric:tabular-nums}
+time{display:block;margin-top:3px;color:#b89cff;font-variant-numeric:tabular-nums}
 .hint{margin:4px 0 0;color:#e8e3eb;font-size:13px}
 .preview{position:absolute;top:0;left:0;width:clamp(76px,26vmin,155px);height:clamp(58px,25vh,160px);border:1px solid #ffffff69;border-radius:14px;overflow:hidden;background:#17151a;box-shadow:0 3px 14px #0007;cursor:grab;touch-action:none}
 .preview.dragging{cursor:grabbing}
 .local{width:100%;height:100%;display:block;object-fit:cover;transform:scaleX(-1);pointer-events:none}
 .controls{position:absolute;bottom:clamp(10px,3vh,22px);left:50%;transform:translateX(-50%);display:flex;gap:clamp(6px,2vw,12px);padding:6px;border-radius:999px;background:#26232ae6}
 .controls button{display:grid;place-items:center;border:none;border-radius:50%;width:clamp(40px,12vmin,50px);aspect-ratio:1;background:#403940;color:#fff;cursor:pointer}
-.controls button:hover,.controls button:focus-visible{outline:2px solid #ffcd3a;outline-offset:1px}
+.controls button:hover,.controls button:focus-visible{outline:2px solid #b89cff;outline-offset:1px}
 .controls button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.controls .off{background:#ffc400;color:#19161a}
+.controls .off{background:#b89cff;color:#19161a}
 .controls .end{background:#c83448}
 .controls .end svg{transform:rotate(135deg)}
 .controls button:disabled{opacity:.55;cursor:default}
@@ -50,7 +50,7 @@ time{display:block;margin-top:3px;color:#ffcc33;font-variant-numeric:tabular-num
 const $ = id => document.getElementById(id);
 const send = message => window.chrome.webview.postMessage(message);
 const audioConstraints = {echoCancellation: true, noiseSuppression: true, autoGainControl: true};
-const videoConstraints = {width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30, max: 30}};
+const videoConstraints = {width: {ideal: 1280, max: 1280}, height: {ideal: 720, max: 720}, frameRate: {ideal: 30, max: 30}};
 const remoteAudio = new MediaStream();
 const remoteVideo = new MediaStream();
 let pc, localStream, videoSender;
@@ -85,7 +85,7 @@ async function configureSender(sender, kind) {
     }
 }
 
-async function salomStart(iceJson, isCaller, video, peerName = 'Салом') {
+async function salomStart(iceJson, isCaller, video, peerName = 'Салом', sendVideo = video) {
     if (started) return;
     started = true;
     caller = isCaller;
@@ -120,9 +120,9 @@ async function salomStart(iceJson, isCaller, video, peerName = 'Салом') {
         };
         pc.onconnectionstatechange = updateConnection;
         try {
-            localStream = await navigator.mediaDevices.getUserMedia({audio: audioConstraints, video: video ? videoConstraints : false});
+            localStream = await navigator.mediaDevices.getUserMedia({audio: audioConstraints, video: sendVideo ? videoConstraints : false});
         } catch (problem) {
-            if (!video || stopped) throw problem;
+            if (!sendVideo || stopped) throw problem;
             localStream = await navigator.mediaDevices.getUserMedia({audio: audioConstraints, video: false});
         }
         if (stopped) { localStream.getTracks().forEach(track => track.stop()); return; }
@@ -137,7 +137,7 @@ async function salomStart(iceJson, isCaller, video, peerName = 'Салом') {
         }
         if (stopped) return;
         if (video && !hasVideo && caller) pc.addTransceiver('video', {direction: 'recvonly'});
-        status(video && !hasVideo ? 'Камера недоступна' : caller ? 'Ожидание ответа…' : 'Подключение…');
+        status(sendVideo && !hasVideo ? 'Камера недоступна' : caller ? 'Ожидание ответа…' : 'Подключение…');
         send({type: 'ready'});
         void refreshDevices();
         if (hasVideo) placePreview();
@@ -202,6 +202,10 @@ function salomReceive(raw) {
             lastLocalSdp = answer;
             sendSdp(answer);
         }
+        // Chromium can expose no encodings or reset parameters until offer/answer is complete.
+        if (!stopped && pc.signalingState === 'stable') {
+            for (const sender of pc.getSenders()) await configureSender(sender, sender.track?.kind);
+        }
     }).catch(error => {
         if (!stopped && !wasConnected) send({type: 'error', value: error.name});
     });
@@ -222,6 +226,10 @@ function beginRecovery() {
 function updateConnection() {
     if (stopped) return;
     const state = pc.connectionState;
+    if (state !== connectionState) {
+        clearTimeout(statsTimer);
+        statsTimer = undefined;
+    }
     connectionState = state;
     if (state === 'connected') {
         wasConnected = true;
@@ -236,8 +244,7 @@ function updateConnection() {
         }
         $('toggle-controls').disabled = !videoMode;
         $('toggle-controls').tabIndex = videoMode ? 0 : -1;
-        clearTimeout(statsTimer);
-        statsTimer = setTimeout(reportQuality, 2000);
+        if (videoMode && statsTimer === undefined) scheduleQuality(2000);
     } else if (wasConnected && ['disconnected','failed','connecting'].includes(state)) {
         status('Восстанавливаем соединение…', true);
         send({type: 'state', value: 'reconnecting'});
@@ -253,21 +260,39 @@ function updateDuration() {
     $('duration').hidden = false;
 }
 
+function scheduleQuality(ms) {
+    statsTimer = setTimeout(reportQuality, ms);
+}
+
 async function reportQuality() {
+    const timer = statsTimer;
     try {
         const stats = await pc.getStats();
-        if (stopped) return;
-        const transport = [...stats.values()].find(item => item.type === 'transport' && item.selectedCandidatePairId);
+        if (stopped || connectionState !== 'connected' || statsTimer !== timer) return;
+        const values = [...stats.values()];
+        const outbound = values.find(item => item.type === 'outbound-rtp' && item.kind === 'video');
+        const inbound = values.find(item => item.type === 'inbound-rtp' && item.kind === 'video');
+        const source = stats.get(outbound?.mediaSourceId);
+        const transport = stats.get((outbound ?? inbound)?.transportId) ??
+            values.find(item => item.type === 'transport' && item.selectedCandidatePairId);
         const pair = stats.get(transport?.selectedCandidatePairId);
-        const video = [...stats.values()].find(item => item.type === 'outbound-rtp' && item.kind === 'video');
-        const codec = stats.get(video?.codecId)?.mimeType;
-        const route = stats.get(pair?.localCandidateId)?.candidateType;
+        const measured = (value, multiplier = 1) => Number.isFinite(value) ? Math.round(value * multiplier) : null;
+        const frame = (width, height, fps) => [measured(width), measured(height), measured(fps)];
         send({type: 'quality', value: {
-            codec: codec || null, route: route || null,
-            rtt: Math.round((pair?.currentRoundTripTime ?? 0) * 1000),
-            width: video?.frameWidth ?? 0, height: video?.frameHeight ?? 0, fps: video?.framesPerSecond ?? 0
+            codec: stats.get(outbound?.codecId)?.mimeType ?? null,
+            route: stats.get(pair?.localCandidateId)?.candidateType ?? null,
+            rtt: measured(pair?.currentRoundTripTime, 1000),
+            availableKbps: measured(pair?.availableOutgoingBitrate, .001),
+            limitation: outbound?.qualityLimitationReason ?? null,
+            capture: frame(source?.width, source?.height, source?.framesPerSecond),
+            send: frame(outbound?.frameWidth, outbound?.frameHeight, outbound?.framesPerSecond),
+            receive: frame(inbound?.frameWidth, inbound?.frameHeight, inbound?.framesPerSecond),
+            lost: measured(inbound?.packetsLost), freezes: measured(inbound?.freezeCount)
         }});
     } catch { /* Some WebView2 versions expose only part of the statistics. */ }
+    finally {
+        if (!stopped && connectionState === 'connected' && statsTimer === timer) scheduleQuality(6000);
+    }
 }
 
 async function refreshDevices() {

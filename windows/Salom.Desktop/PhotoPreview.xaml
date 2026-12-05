@@ -13,10 +13,10 @@
             <Image x:Name="Thumbnail" MaxWidth="380" MaxHeight="320" Stretch="Uniform" StretchDirection="DownOnly"
                    AutomationProperties.Name="Предпросмотр фотографии"/>
         </Button>
-        <Border x:Name="Placeholder" Width="244" Padding="12" Background="#273442" CornerRadius="9">
+        <Border x:Name="Placeholder" Width="244" Padding="12" Background="#2A2A32" CornerRadius="9">
             <StackPanel>
                 <TextBlock x:Name="StatusText" Text="Загружаю фото…" Foreground="#D5DEE8" TextWrapping="Wrap"/>
-                <ProgressBar x:Name="Loading" Height="3" Margin="0,8,0,0" IsIndeterminate="True" Foreground="#FFC400"/>
+                <ProgressBar x:Name="Loading" Height="3" Margin="0,8,0,0" IsIndeterminate="True" Foreground="#9B7BFF"/>
                 <StackPanel x:Name="Recovery" Visibility="Collapsed" Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Content="Повторить" Click="Retry_Click" Padding="8,5"/>
                     <Button Content="Сохранить" Click="Save_Click" Padding="8,5" Margin="6,0,0,0"/>

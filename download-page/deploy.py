@@ -11,6 +11,8 @@ import subprocess
 import sys
 
 incoming = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/tmp/salom-deploy')
+site_only = sys.argv[2:] == ['--site-only']
+assert not sys.argv[2:] or site_only, 'Unknown deployment option'
 release_input = json.loads((incoming / 'release.json').read_text(encoding='utf-8'))
 version = release_input.get('version', '')
 display_name = release_input.get('displayName', '')
@@ -88,7 +90,7 @@ for abi, variant, digest in android_variants:
         assert hashlib.sha256((target / variant.name).read_bytes()).hexdigest() == digest, f'A published {abi} APK must never change bytes'
 if windows_file and (target / windows_file).exists():
     assert hashlib.sha256((target / windows_file).read_bytes()).hexdigest() == windows_sha256, 'A published Windows installer must never change bytes'
-for filename in (apk.name, 'salom-latest.apk'):
+for filename in (apk.name,) if site_only else (apk.name, 'salom-latest.apk'):
     temporary = target / (filename + '.tmp')
     shutil.copy2(apk, temporary)
     temporary.chmod(0o644)
@@ -119,8 +121,9 @@ if android_variants:
          'size': variant.stat().st_size, 'sha256': digest}
         for abi, variant, digest in android_variants
     ]
-for file in target.iterdir():
-    if file.is_file(): file.chmod(0o644)
+if not site_only:
+    for file in target.iterdir():
+        if file.is_file(): file.chmod(0o644)
 try:
     subprocess.run(['nginx', '-t'], check=True)
     if page_script:
@@ -135,19 +138,30 @@ try:
                 pending_asset.chmod(0o644)
                 pending_asset.replace(asset)
         assert asset.is_file(), 'Landing page JavaScript is missing'
+    metadata_path = target / (f'site-release-{version}.json' if site_only else 'version.json')
+    metadata_text = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
+    if site_only and metadata_path.exists():
+        assert metadata_path.read_text(encoding='utf-8') == metadata_text, 'Published website metadata is immutable'
+    elif site_only:
+        temporary = metadata_path.with_suffix('.json.pending')
+        temporary.write_text(metadata_text, encoding='utf-8')
+        temporary.chmod(0o644)
+        temporary.replace(metadata_path)
     pending_page = page.with_suffix('.html.pending')
     shutil.copy2(incoming / 'index.html', pending_page)
     pending_page.chmod(0o644)
     pending_page.replace(page)
     # Advertise the release only after its immutable APK URL is live.
-    temporary = target / 'version.json.tmp'
-    temporary.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
-    temporary.chmod(0o644)
-    temporary.replace(target / 'version.json')
+    if not site_only:
+        temporary = target / 'version.json.tmp'
+        temporary.write_text(metadata_text, encoding='utf-8')
+        temporary.chmod(0o644)
+        temporary.replace(metadata_path)
 except Exception:
     shutil.copy2(backup / 'index.html', page)
-    for filename in ('salom-latest.apk', 'version.json'):
-        if (backup / filename).exists(): shutil.copy2(backup / filename, target / filename)
+    if not site_only:
+        for filename in ('salom-latest.apk', 'version.json'):
+            if (backup / filename).exists(): shutil.copy2(backup / filename, target / filename)
     if windows_file and (backup / windows_file).exists(): shutil.copy2(backup / windows_file, target / windows_file)
     raise
 print(json.dumps({'backup': str(backup), 'sha256': metadata['sha256'], 'size': metadata['size']}))
