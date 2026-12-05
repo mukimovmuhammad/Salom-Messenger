@@ -26,6 +26,7 @@ import java.util.UUID
 
 internal data class Attachment(val id: String, val name: String, val mime: String, val size: Long, val local: Boolean = false, val kind: String = "file", val durationMs: Long = 0, val waveform: List<Int> = emptyList(), val extraPhotos: List<Attachment> = emptyList()) {
     val photos get() = listOf(copy(extraPhotos = emptyList())) + extraPhotos
+    val isVideoNote get() = mime == "video/mp4" && name.startsWith("salom_note_") && name.endsWith(".mp4")
     val isAlbumPhoto get() = mime in setOf("image/jpeg", "image/png", "image/webp", "image/gif")
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("mime", mime).put("size", size).put("local", local).put("kind", kind).put("duration_ms", durationMs).put("waveform", org.json.JSONArray(waveform))
         .apply { if (extraPhotos.isNotEmpty()) put("album", org.json.JSONArray(extraPhotos.map { it.json() })) }
@@ -57,6 +58,11 @@ internal class MediaFiles(private val context: Context, private val directory: D
     internal fun newVoiceFile(): Pair<Attachment, File> {
         val id = UUID.randomUUID().toString()
         val attachment = Attachment(id, "voice_$id.m4a", "audio/mp4", 0, kind = "voice")
+        return attachment to target(attachment).also { trimCache(it) }
+    }
+    internal fun newVideoNoteFile(): Pair<Attachment, File> {
+        val id = UUID.randomUUID().toString()
+        val attachment = Attachment(id, "salom_note_$id.mp4", "video/mp4", 0)
         return attachment to target(attachment).also { trimCache(it) }
     }
     private fun trimCache(keep: File) {
@@ -141,8 +147,11 @@ internal class MediaFiles(private val context: Context, private val directory: D
             file
         }
     }
-    suspend fun preview(attachment: Attachment, maximumEdge: Int): Bitmap? {
+    suspend fun preview(attachment: Attachment, maximumEdge: Int, progress: ((Float) -> Unit)? = null): Bitmap? {
         val key = "${directory.ownId}:${attachment.id}:$maximumEdge"
+        synchronized(inFlight) { thumbnails.get(key) }?.let { return it }
+        // Share the disk download with the viewer and with other thumbnail sizes.
+        if (progress != null) file(attachment, progress)
         val job = synchronized(inFlight) {
             thumbnails.get(key)?.let { return it }
             inFlight[key] ?: previewScope.async(start = CoroutineStart.LAZY) {

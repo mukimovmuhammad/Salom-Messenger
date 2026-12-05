@@ -42,8 +42,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 Add-Type -AssemblyName System.IO.Compression
 $archive = [IO.Compression.ZipFile]::Open($payload,[IO.Compression.ZipArchiveMode]::Create)
 try {
+    $publishBase = $appPublish.TrimEnd('\') + '\'
     Get-ChildItem -LiteralPath $appPublish -File -Recurse | Where-Object { $_.Extension -notin '.pdb','.xml' } | ForEach-Object {
-        $relative = [IO.Path]::GetRelativePath($appPublish,$_.FullName).Replace('\','/')
+        $relative = $_.FullName.Substring($publishBase.Length).Replace('\','/')
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$_.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
 }

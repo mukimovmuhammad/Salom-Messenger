@@ -106,7 +106,7 @@ internal fun AuthScreen(context: Context, directory: DirectoryClient, bindCurren
                 }
             }
         }
-        if (busy) CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp), color = Yellow, strokeWidth = 2.dp)
+        if (busy) CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp), color = SalomAccent, strokeWidth = 2.dp)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp)) }
     }
 }

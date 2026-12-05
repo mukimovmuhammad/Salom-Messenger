@@ -67,7 +67,7 @@ internal fun CallScreen(
             dismissOnBackPress = actions.minimize != null, decorFitsSystemWindows = false)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color(0xFF201D27), Color(0xFF101116), Color(0xFF171418)
+            Color(0xFF262B33), Color(0xFF16191D), Color(0xFF1C2026)
         )))) {
             val avatarSize = minOf(150.dp, maxHeight / 3, maxWidth / 2).value.toInt().coerceAtLeast(1)
             if (showVideo && engine != null) {
@@ -81,7 +81,7 @@ internal fun CallScreen(
             }
             if (!showVideo || !remoteHasFrame) {
                 Box(Modifier.align(Alignment.Center).clip(CircleShape)
-                    .background(Color(0xFF2C2731)).padding(8.dp)) {
+                    .background(Color(0xFF303640)).padding(8.dp)) {
                     Avatar(person, avatarSize)
                 }
             }
@@ -107,7 +107,7 @@ internal fun CallScreen(
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(person.name, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        duration?.let { Text(it, color = Yellow, fontSize = 16.sp) }
+                        duration?.let { Text(it, color = SalomAccent, fontSize = 16.sp) }
                         Text(status, color = Color(0xFFE0DDE5), fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
@@ -123,7 +123,10 @@ internal fun CallScreen(
             if (showControls) {
                 Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                    .padding(horizontal = 10.dp, vertical = 14.dp)
+                    .clip(RoundedCornerShape(32.dp))
+                    .background(Color(0xEA272D35))
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (actions.answer != null) {
                         CallControl("phone", "Отклонить", Color(0xFFC83448), hangup = true, onClick = actions.end)
@@ -147,7 +150,9 @@ internal fun CallScreen(
 private fun CallControl(kind: String, label: String, background: Color,
     selected: Boolean = false, off: Boolean = false, hangup: Boolean = false, onClick: () -> Unit) {
     val iconColor = if (selected) Ink else Color.White
-    Box(Modifier.size(48.dp).clip(CircleShape).background(if (selected) Yellow else background)
+    val fill by androidx.compose.animation.animateColorAsState(
+        if (selected) SalomAccent else background, label = "callControl")
+    Box(Modifier.size(48.dp).clip(CircleShape).background(fill)
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center) {
         Box(Modifier.rotate(if (hangup) 135f else 0f)) { ChatGlyph(kind, iconColor) }

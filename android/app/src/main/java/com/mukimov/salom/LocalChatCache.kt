@@ -72,14 +72,15 @@ internal data class CachedConversation(
     val username: String,
     val avatarUrl: String,
     val lastText: String,
-    val position: Int
+    val position: Int,
+    @androidx.room.ColumnInfo(defaultValue = "0") val lastMessageAt: Long = 0
 ) {
-    fun toPreview() = ConversationPreview(SalomAccount(peerId, name, username, "", true, avatarUrl), lastText)
+    fun toPreview() = ConversationPreview(SalomAccount(peerId, name, username, "", true, avatarUrl), lastText, lastMessageAt = lastMessageAt)
 
     companion object {
         fun from(position: Int, preview: ConversationPreview) = CachedConversation(
             preview.account.id, preview.account.name, preview.account.username,
-            preview.account.avatarUrl, preview.lastText, position
+            preview.account.avatarUrl, preview.lastText, position, preview.lastMessageAt
         )
     }
 }
@@ -196,7 +197,7 @@ internal interface LocalChatDao {
     }
 }
 
-@Database(entities = [CachedMessage::class, CachedConversation::class, CachedChatState::class, CachedOutgoing::class], version = 3, exportSchema = false)
+@Database(entities = [CachedMessage::class, CachedConversation::class, CachedChatState::class, CachedOutgoing::class], version = 4, exportSchema = false)
 internal abstract class LocalChatDatabase : RoomDatabase() {
     abstract fun chatDao(): LocalChatDao
 
@@ -209,7 +210,13 @@ internal abstract class LocalChatDatabase : RoomDatabase() {
                 context.applicationContext,
                 LocalChatDatabase::class.java,
                 "salom-local-chat-$owner.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build() }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build() }
+        }
+
+        internal val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cached_conversations ADD COLUMN lastMessageAt INTEGER NOT NULL DEFAULT 0")
+            }
         }
 
         internal val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {

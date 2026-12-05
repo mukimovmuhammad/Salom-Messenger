@@ -14,6 +14,7 @@ import sys
 import psycopg
 
 from channels import DDL as CHANNEL_DDL
+from groups import PG_DDL as GROUP_DDL
 
 
 TABLES = {
@@ -45,6 +46,15 @@ TABLES = {
     'channel_files': ('post_id', 'name', 'mime', 'size', 'sha256'),
     'channel_comments': ('id', 'post_id', 'profile_id', 'body', 'created'),
     'channel_reactions': ('post_id', 'profile_id', 'emoji'),
+    'channel_post_views': ('post_id', 'profile_id'),
+    'channel_notify_prefs': ('channel_id', 'profile_id', 'enabled'),
+    'groups': ('id', 'owner_id', 'title', 'title_key', 'description', 'avatar_rev', 'created', 'updated'),
+    'group_members': ('group_id', 'profile_id', 'role', 'joined', 'last_read'),
+    'group_messages': ('id', 'group_id', 'sender_id', 'client_id', 'text', 'created', 'attachment_id', 'reply_to_id', 'edited_at', 'location_id'),
+    'group_files': ('message_id', 'name', 'mime', 'size', 'sha256'),
+    'group_message_reactions': ('message_id', 'profile_id', 'emoji'),
+    'group_pins': ('group_id', 'message_id', 'pinned_by', 'at'),
+    'group_hides': ('owner_id', 'message_id'),
 }
 ORDER_COLUMNS = {
     'channels': ('id',),
@@ -53,6 +63,15 @@ ORDER_COLUMNS = {
     'channel_files': ('post_id',),
     'channel_comments': ('id',),
     'channel_reactions': ('post_id', 'profile_id'),
+    'channel_post_views': ('post_id', 'profile_id'),
+    'channel_notify_prefs': ('channel_id', 'profile_id'),
+    'groups': ('id',),
+    'group_members': ('group_id', 'profile_id'),
+    'group_messages': ('id',),
+    'group_files': ('message_id',),
+    'group_message_reactions': ('message_id', 'profile_id'),
+    'group_pins': ('group_id',),
+    'group_hides': ('owner_id', 'message_id'),
     "profiles": ("id",), "registrations": ("ip", "at"), "attachments": ("id",),
     "profile_avatars": ("owner_id",), "email_identities": ("profile_id",),
     "conversation_clears": ("owner_id", "peer_id"), "messages": ("id",),
@@ -178,7 +197,7 @@ CREATE INDEX auth_limits_key ON auth_limits(key,at);
 CREATE INDEX push_jobs_pending ON push_jobs(state,next_at);
 CREATE INDEX call_sessions_callee ON call_sessions(callee_id,state,created);
 CREATE INDEX call_push_jobs_pending ON call_push_jobs(state,next_at);
-""" + CHANNEL_DDL
+""" + CHANNEL_DDL + GROUP_DDL
 
 
 def digest_rows(cursor):
@@ -207,7 +226,8 @@ def validate_source(path: Path):
     found_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
     expected_tables = set(TABLES)
     optional_tables = {"call_sessions", "call_push_jobs", "profile_avatars", "email_identities",
-                       "message_reactions", "session_devices", "message_album_photos", 'channels', 'channel_subscriptions', 'channel_posts', 'channel_files', 'channel_comments', 'channel_reactions'}
+                       "message_reactions", "session_devices", "message_album_photos", 'channels', 'channel_subscriptions', 'channel_posts', 'channel_files', 'channel_comments', 'channel_reactions', 'channel_post_views', 'channel_notify_prefs',
+                       'groups', 'group_members', 'group_messages', 'group_files', 'group_message_reactions', 'group_pins', 'group_hides'}
     if found_tables - expected_tables or expected_tables - found_tables - optional_tables:
         db.close()
         raise ValueError("Unexpected SQLite table set; refusing to omit or invent user data")

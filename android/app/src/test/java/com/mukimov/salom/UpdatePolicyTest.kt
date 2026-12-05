@@ -18,6 +18,17 @@ class UpdatePolicyTest {
         assertEquals(ReleaseRelation.NEWER_AVAILABLE, releaseRelation(8, "0.6.0", 34, release()))
         assertEquals(ReleaseRelation.INCOMPATIBLE, releaseRelation(8, "0.6.0", 24, release(minSdk = 35)))
     }
+
+    @Test fun onlyAnnouncesCompatibleNewReleaseOnce() {
+        assertTrue(shouldAnnounceUpdate(8, "0.6.0", 34, release(), 0))
+        assertFalse(shouldAnnounceUpdate(8, "0.6.0", 34, release(), 9))
+        assertFalse(shouldAnnounceUpdate(8, "0.6.0", 34, release(), 10))
+        assertFalse(shouldAnnounceUpdate(9, "0.7.0", 34, release(), 0))
+        assertFalse(shouldAnnounceUpdate(10, "0.7.1", 34, release(), 0))
+        assertFalse(shouldAnnounceUpdate(8, "0.6.0", 34, release(minSdk = 35), 0))
+        assertTrue(shouldAnnounceUpdate(8, "0.6.0", 34, release(code = 10, version = "0.7.1",
+            url = "https://mukimov.site/salom/salom-0.7.1.apk"), 9))
+    }
     @Test fun rejectsUntrustedDownloadLocations() {
         listOf("http://mukimov.site/salom/salom-0.7.0.apk", "https://evil.example/salom/salom-0.7.0.apk",
             "https://mukimov.site.evil.example/salom/salom-0.7.0.apk", "https://user@mukimov.site/salom/salom-0.7.0.apk",

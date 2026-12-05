@@ -62,8 +62,7 @@ internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, onlin
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().height(168.dp)) {
-                Box(Modifier.fillMaxWidth().height(116.dp).background(
-                    ProfileCover.HONEY.brush(colors.background.red < .5f)))
+                Box(Modifier.fillMaxWidth().height(116.dp).salomWallpaper("mountains", colors.background.red < .5f))
                 Surface(Modifier.align(Alignment.BottomCenter).size(106.dp),
                     color = colors.surface, shape = CircleShape, shadowElevation = 6.dp) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier
@@ -128,8 +127,8 @@ internal fun AvatarViewer(url: String, onClose: () -> Unit) {
             val image = avatar
             when {
                 image != null -> ZoomablePhoto(image, "Фото профиля")
-                loading -> CircularProgressIndicator(color = Yellow)
-                else -> TextButton(onClick = { attempt++ }) { Text("Повторить загрузку", color = Yellow) }
+                loading -> CircularProgressIndicator(color = SalomAccent)
+                else -> TextButton(onClick = { attempt++ }) { Text("Повторить загрузку", color = SalomAccent) }
             }
         }
     }

@@ -49,7 +49,7 @@ internal fun ProfileAccountDialog(directory: DirectoryClient, onClose: () -> Uni
             Text("Способы входа", fontWeight = FontWeight.SemiBold)
             when {
                 error != null -> Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                linked == null -> CircularProgressIndicator(Modifier.size(20.dp), color = Yellow, strokeWidth = 2.dp)
+                linked == null -> CircularProgressIndicator(Modifier.size(20.dp), color = SalomAccent, strokeWidth = 2.dp)
                 linked == true -> Text("✓ Google подключён")
                 else -> TextButton(onClick = onVerify) { Text("Подключить Google") }
             }
@@ -59,7 +59,7 @@ internal fun ProfileAccountDialog(directory: DirectoryClient, onClose: () -> Uni
             val activeDevices = devices
             when {
                 devicesError != null -> Text(devicesError.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                activeDevices == null -> CircularProgressIndicator(Modifier.size(20.dp), color = Yellow, strokeWidth = 2.dp)
+                activeDevices == null -> CircularProgressIndicator(Modifier.size(20.dp), color = SalomAccent, strokeWidth = 2.dp)
                 activeDevices.length() == 0 -> Text("Активных сеансов пока нет.")
                 else -> {
                     val date = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT) }

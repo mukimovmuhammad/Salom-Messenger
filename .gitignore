@@ -29,6 +29,8 @@ windows/**/bin/
 windows/**/artifacts/
 windows/Salom.Setup/payload/
 /outputs/
+/result.md
+*.bundle
 *wpftmp.csproj
 windows/**/obj/
 .kotlin/

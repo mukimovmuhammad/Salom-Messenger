@@ -63,7 +63,7 @@ internal class CallForegroundService : Service() {
         val open = PendingIntent.getActivity(this, callId.hashCode(), openIntent, flags)
         val end = PendingIntent.getActivity(this, callId.hashCode(), endIntent, flags)
         val notification = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification).setColor(0xFFFFC400.toInt())
+            .setSmallIcon(R.drawable.ic_notification).setColor(androidx.core.content.ContextCompat.getColor(this, R.color.salom_accent))
             .setContentTitle("Звонок Салом").setContentText(peerName)
             .setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(open).addAction(0, "Завершить", end).build()

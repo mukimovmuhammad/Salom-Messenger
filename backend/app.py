@@ -25,6 +25,7 @@ from redis import Redis as SyncRedis
 from redis.asyncio import Redis as AsyncRedis
 import media
 import channels
+import groups
 from database import INTEGRITY_ERRORS, PostgresConnection, create_pool
 from realtime import RealtimeHub
 from push import PushDispatcher
@@ -61,6 +62,7 @@ def connect():
     db = sqlite3.connect(DB, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys=ON')
+    db.create_function('unicode_lower', 1, lambda value: value.casefold() if isinstance(value, str) else value)
     try:
         # sqlite3.Connection.__exit__ commits/rolls back but does not close the
         # file descriptor. Every caller uses ``with connect()``; close it here
@@ -114,6 +116,7 @@ def initialize():
             media.avatar_schema(db)
             db.execute(media.ALBUM_SCHEMA)
             db.executescript(channels.DDL)
+            db.executescript(groups.PG_DDL)
             # Additive call schema; safe to apply on existing PostgreSQL installs.
             db.executescript('''CREATE TABLE IF NOT EXISTS email_identities (profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE);CREATE TABLE IF NOT EXISTS call_sessions (
               id TEXT PRIMARY KEY, caller_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -200,6 +203,7 @@ def initialize():
         media.schema(db)
         db.execute(media.ALBUM_SCHEMA)
         db.executescript(channels.DDL)
+        db.executescript(groups.DDL)
         db.execute(REACTION_SCHEMA)
         if 'media_mode' not in {row[1] for row in db.execute('PRAGMA table_info(call_sessions)')}:
             db.execute("ALTER TABLE call_sessions ADD COLUMN media_mode TEXT NOT NULL DEFAULT 'audio'")
@@ -332,7 +336,11 @@ async def bounds(request: Request, call_next):
     status = 500
     try:
         limits = {'/attachments': media.MAX_FILE, '/profiles/me/avatar': media.MAX_AVATAR}
-        if int(request.headers.get('content-length', '0') or 0) > limits.get(request.url.path, 65536):
+        path = request.url.path
+        effective_limit = limits.get(path, 65536)
+        if path.startswith('/channels/') and '/media-posts/' in path:
+            effective_limit = media.MAX_FILE
+        if int(request.headers.get('content-length', '0') or 0) > effective_limit:
             response = JSONResponse({'detail': 'Слишком большой запрос'}, status_code=413)
         else:
             response = await call_next(request)
@@ -457,6 +465,26 @@ def search(q: str = Query(min_length=1, max_length=64), authorization: str | Non
         rows = db.execute("SELECT * FROM profiles WHERE is_active=1 AND username_key LIKE ? ESCAPE '\\' ORDER BY CASE WHEN username_key=? THEN 0 ELSE 1 END, username_key LIMIT 20", (pattern, prefix)).fetchall()
         return {'profiles': [public(row) for row in rows]}
 
+@app.get('/search/messages')
+def search_messages(q: str = Query(min_length=1, max_length=120), offset: int = Query(default=0, ge=0, le=2000),
+                    authorization: str | None = Header(default=None)):
+    me = current_profile(authorization)['id']
+    query = q.strip()[:120]
+    if not query:
+        return {'messages': [], 'has_more': False}
+    like = '%' + query.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+    lower_fn = 'LOWER' if PG_DSN else 'unicode_lower'
+    with connect() as db:
+        rows = db.execute(f'''SELECT m.* FROM messages m
+            WHERE (m.sender_id=? OR m.recipient_id=?)
+              AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.owner_id=? AND h.message_id=m.id)
+              AND m.id > COALESCE((SELECT through_id FROM conversation_clears c
+                   WHERE c.owner_id=? AND c.peer_id=CASE WHEN m.sender_id=? THEN m.recipient_id ELSE m.sender_id END),0)
+              AND {lower_fn}(m.text) LIKE {lower_fn}(?) ESCAPE '!'
+            ORDER BY m.id DESC LIMIT 31 OFFSET ?''',
+            (me, me, me, me, me, like, offset)).fetchall()
+        return {'messages': [message_json(row, db) for row in rows[:30]], 'has_more': len(rows) > 30}
+
 def current_profile(authorization):
     hashed = digest(authorization)
     with connect() as db:
@@ -469,7 +497,8 @@ def current_profile(authorization):
 
 install_auth_routes(app, connect, current_profile, public, digest)
 media.install_routes(app, connect, current_profile, throttle)
-channels.install_routes(app, connect, current_profile, throttle)
+channels.install_routes(app, connect, current_profile, throttle, getattr(app.state, "push", None))
+groups.install_routes(app, connect, current_profile, throttle, getattr(app.state, "push", None), publish_realtime)
 
 def message_reactions(db, message_ids):
     if not message_ids:
@@ -981,9 +1010,9 @@ def conversations(authorization: str | None = Header(default=None)):
         rows = db.execute('''WITH latest AS (
           SELECT CASE WHEN sender_id=? THEN recipient_id ELSE sender_id END AS peer_id, MAX(id) AS last_id
           FROM messages WHERE (sender_id=? OR recipient_id=?) AND id>COALESCE((SELECT through_id FROM conversation_clears c WHERE c.owner_id=? AND c.peer_id=CASE WHEN sender_id=? THEN recipient_id ELSE sender_id END),0) AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.owner_id=? AND h.message_id=messages.id) GROUP BY peer_id ORDER BY last_id DESC LIMIT 100)
-          SELECT p.*, COALESCE(NULLIF(m.text,''),CASE WHEN a.kind='voice' THEN 'Голосовое сообщение' ELSE '📎 Вложение' END) AS last_text, m.id AS last_message_id,
+          SELECT p.*, COALESCE(NULLIF(m.text,''),CASE WHEN a.kind='voice' THEN 'Голосовое сообщение' ELSE '📎 Вложение' END) AS last_text, m.id AS last_message_id, m.created AS last_message_at,
           (SELECT COUNT(*) FROM messages unread WHERE unread.sender_id=l.peer_id AND unread.recipient_id=? AND unread.read_at IS NULL
            AND unread.id>COALESCE((SELECT through_id FROM conversation_clears c WHERE c.owner_id=? AND c.peer_id=l.peer_id),0)
            AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.owner_id=? AND h.message_id=unread.id)) AS unread_count FROM latest l
           JOIN profiles p ON p.id=l.peer_id JOIN messages m ON m.id=l.last_id LEFT JOIN attachments a ON a.id=m.attachment_id ORDER BY l.last_id DESC''', (me['id'], me['id'], me['id'], me['id'], me['id'], me['id'], me['id'], me['id'], me['id'])).fetchall()
-        return {'conversations': [{'profile': public(row), 'last_text': row['last_text'], 'last_message_id': row['last_message_id'], 'unread_count': row['unread_count']} for row in rows]}
+        return {'conversations': [{'profile': public(row), 'last_text': row['last_text'], 'last_message_id': row['last_message_id'], 'last_message_at': row['last_message_at'], 'unread_count': row['unread_count']} for row in rows]}

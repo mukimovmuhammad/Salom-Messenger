@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const html = fs.readFileSync(path.join(__dirname, '../Salom.Desktop/CallWeb/call.html'), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function setup({ refuseVideo = false, rejectIce = false, multipleCameras = false } = {}) {
+function setup({ refuseVideo = false, rejectIce = false, multipleCameras = false, deferEncodings = false, report = new Map() } = {}) {
     const requests = [];
     const messages = [];
     const tracks = [];
@@ -32,9 +32,8 @@ function setup({ refuseVideo = false, rejectIce = false, multipleCameras = false
         RTCPeerConnection: class {
             constructor(options) { peer = this; this.options = options; this.signalingState = 'stable'; }
             addTrack(track) {
-                const params = { encodings: [{}] };
                 const sender = {
-                    track, getParameters: () => params,
+                    track, getParameters: () => ({encodings: deferEncodings && !this.remoteDescription ? [] : [{}]}),
                     setParameters: settings => { sender.limits = settings; },
                     replaceTrack: replacement => { sender.track = replacement; }
                 };
@@ -42,10 +41,15 @@ function setup({ refuseVideo = false, rejectIce = false, multipleCameras = false
                 return sender;
             }
             addTransceiver() {}
+            getSenders() { return senders; }
+            async getStats() { return report; }
             createOffer(options) { offers.push(options); return { type: 'offer', sdp: 'offer-' + offers.length }; }
             createAnswer() { return { type: 'answer', sdp: 'test' }; }
             setLocalDescription(sdp) { this.signalingState = sdp.type === 'offer' ? 'have-local-offer' : 'stable'; }
-            setRemoteDescription(sdp) { this.signalingState = sdp.type === 'offer' ? 'have-remote-offer' : 'stable'; }
+            setRemoteDescription(sdp) {
+                this.remoteDescription = sdp;
+                this.signalingState = sdp.type === 'offer' ? 'have-remote-offer' : 'stable';
+            }
             addIceCandidate(ice) {
                 if (rejectIce && ice.candidate === 'bad') throw Error('Rejected candidate');
                 candidates.push(ice.candidate);
@@ -122,11 +126,57 @@ test('video limits leave WebRTC in control of adaptation and preserve the suppli
     const ice = [{urls: ['turns:turn.cloudflare.com:443?transport=tcp'], username: 'temporary', credential: 'test'}];
     await call.context.salomStart(JSON.stringify(ice), true, true);
     assert.equal(call.requests[0].video.height.ideal, 720);
+    assert.equal(call.requests[0].video.height.max, 720);
+    assert.equal(call.requests[0].video.width.max, 1280);
     assert.equal(call.requests[0].video.frameRate.ideal, 30);
     assert.equal(JSON.stringify(call.peer.options.iceServers), JSON.stringify(ice));
     assert.equal(call.senders[0].limits.encodings[0].priority, 'high');
     assert.equal(call.senders[1].limits.degradationPreference, 'balanced');
     assert.equal(call.senders[1].limits.encodings[0].maxBitrate, 2_000_000);
+});
+
+test('media limits are applied once the answer makes encodings available', async () => {
+    const call = setup({deferEncodings: true});
+    await call.context.salomStart('[]', true, true);
+    assert.equal(call.senders[1].limits, undefined);
+    await call.context.salomCreateOffer();
+    call.context.salomReceive(JSON.stringify({kind: 'answer', payload: {type: 'answer', sdp: 'new-answer'}}));
+    await vm.runInContext('signaling', call.context);
+    assert.equal(call.senders[0].limits.encodings[0].priority, 'high');
+    assert.equal(call.senders[1].limits.encodings[0].maxBitrate, 2_000_000);
+});
+
+test('connected video reports capture and send separately, then stops sampling on disconnect', async () => {
+    const report = new Map([
+        ['camera', {type: 'media-source', width: 1280, height: 720, framesPerSecond: 30}],
+        ['out', {type: 'outbound-rtp', kind: 'video', mediaSourceId: 'camera', transportId: 'transport',
+            frameWidth: 640, frameHeight: 360, qualityLimitationReason: 'bandwidth'}],
+        ['in', {type: 'inbound-rtp', kind: 'video', frameWidth: 480, frameHeight: 270, packetsLost: 0}],
+        ['transport', {type: 'transport', selectedCandidatePairId: 'pair'}],
+        ['pair', {type: 'candidate-pair', currentRoundTripTime: .12, availableOutgoingBitrate: 365000,
+            localCandidateId: 'relay'}],
+        ['relay', {type: 'local-candidate', candidateType: 'relay', address: '203.0.113.9'}],
+    ]);
+    const call = setup({report});
+    await call.context.salomStart('[]', false, true);
+    call.peer.connectionState = 'connected';
+    call.peer.onconnectionstatechange();
+    const [timer, sample] = [...call.timers.entries()][0];
+    call.timers.delete(timer);
+    await sample();
+    const quality = JSON.parse(JSON.stringify(call.messages.find(message => message.type === 'quality').value));
+    assert.deepEqual(quality.capture, [1280, 720, 30]);
+    assert.deepEqual(quality.send, [640, 360, null]);
+    assert.deepEqual(quality.receive, [480, 270, null]);
+    assert.equal(quality.limitation, 'bandwidth');
+    assert.equal(quality.availableKbps, 365);
+    assert.equal(quality.lost, 0);
+    assert.equal(quality.freezes, null);
+    assert.doesNotMatch(JSON.stringify(quality), /203\.0\.113\.9/);
+    assert.equal(call.timers.size, 1);
+    call.peer.connectionState = 'disconnected';
+    call.peer.onconnectionstatechange();
+    assert.equal(call.timers.size, 0);
 });
 
 test('a connected caller retries ICE after a drop and accepts a fresh answer', async () => {
@@ -169,4 +219,16 @@ test('switching the camera replaces only the video sender and releases the previ
     assert.equal(call.senders[1].track, call.tracks[2]);
     call.context.salomStop();
     assert.ok(call.tracks.every(track => track.stopped));
+});
+
+test('answering a video call with voice never opens the local camera', async () => {
+    const call = setup();
+    await call.context.salomStart('[]', false, true, 'QA', false);
+    assert.equal(call.requests.length, 1);
+    assert.equal(call.requests[0].video, false);
+    assert.equal(call.elements.get('camera').hidden, true);
+    const remoteTrack = {kind: 'video', muted: false};
+    call.peer.ontrack({track: remoteTrack});
+    assert.equal(call.elements.get('remote').hidden, false);
+    call.context.salomStop();
 });

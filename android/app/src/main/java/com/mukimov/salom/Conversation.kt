@@ -31,11 +31,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.paint
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -108,7 +107,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     var menu by remember { mutableStateOf(false) }
     var showPeerProfile by remember(person.id) { mutableStateOf(false) }
     var previewAttachment by remember(person.id) { mutableStateOf<Attachment?>(null) }
-    var reactionTarget by remember(person.id) { mutableStateOf<Message?>(null) }
+    var reactionsPending by remember(person.id) { mutableStateOf(emptySet<Long>()) }
     var composerFocused by remember(person.id) { mutableStateOf(false) }
     var attachmentsMenu by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableFloatStateOf(0f) }
@@ -122,9 +121,12 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     var connectionError by remember { mutableStateOf<String?>(null) }
     var peerOnline by remember(person.id) { mutableStateOf(false) }
     var peerTyping by remember(person.id) { mutableStateOf(false) }
+    var cameraMode by rememberSaveable { mutableStateOf(false) }
+    var videoCapture by remember { mutableStateOf<VideoNoteCapture?>(null) }
+    var missedCalls by remember(person.id) { mutableIntStateOf(store.text("missed_" + person.id, "0").toIntOrNull() ?: 0) }
+    var missedSeen by remember(person.id) { mutableStateOf(false) }
     var realtimeConnected by remember(person.id) { mutableStateOf(false) }
     var replyingTo by remember(person.id) { mutableStateOf<Message?>(null) }
-    var messageActions by remember { mutableStateOf<Message?>(null) }
     var confirmDeleteMessage by remember { mutableStateOf<Message?>(null) }
     var editingMessage by remember(person.id) { mutableStateOf<Message?>(null) }
     var sendingId by remember(person.id) { mutableStateOf<String?>(null) }
@@ -142,6 +144,25 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     val latestOutgoing by rememberUpdatedState(queuedOutgoing)
     val latestSending by rememberUpdatedState(sending)
     val scope = rememberCoroutineScope()
+    fun reactToMessage(message: Message, emoji: String) {
+        val id = message.remoteId
+        if (id in reactionsPending) return
+        val reaction = emoji.takeUnless { it == message.myReaction }
+        reactionsPending = reactionsPending + id
+        scope.launch {
+            try {
+                directory.setReaction(id, reaction)
+                messages = messages.map { if (it.remoteId == id) it.copy(myReaction = reaction) else it }
+                syncRequests.trySend(Unit)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: DirectoryException) {
+                sendError = if (failure.status == 404 && failure.message == "Not Found")
+                    "Реакции появятся после обновления сервера." else failure.message
+            } catch (_: Exception) {
+                sendError = "Не удалось изменить реакцию. Попробуй ещё раз."
+            } finally { reactionsPending = reactionsPending - id }
+        }
+    }
     var activeCall by remember(person.id) { mutableStateOf<CallPresentation?>(null) }
     var callEngine by remember(person.id) { mutableStateOf<CallEngine?>(null) }
     var pendingCallSignals by remember(person.id) { mutableStateOf<List<Pair<String, org.json.JSONObject>>>(emptyList()) }
@@ -378,7 +399,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val listState = rememberLazyListState()
-    val busy = sending || preparing || clearing || recording || startingVoice
+    val busy = sending || preparing || clearing || recording || startingVoice || videoCapture != null
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     fun cancelVoice() {
@@ -467,28 +488,26 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             finally { startingVoice = false }
         }
     }
-    fun finishVoice() {
-        if (!recording) return
-        recording = false
+    fun enqueueRecording(failureLabel: String, source: suspend () -> Attachment) {
         preparing = true
         val quote = replyingTo
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
                 val queued = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    val voice = recorder.finish()
+                    val captured = source()
                     if (saved) {
-                        val local = media.saveLocal(voice)
+                        val local = media.saveLocal(captured)
                         val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
                         messages = messages + Message("", true, now, attachment = local)
                         store.saveMessages(person.id, messages)
-                        media.removeLocal(voice)
+                        media.removeLocal(captured)
                         null
                     } else {
-                        val persistent = media.persistForQueue(voice)
-                        val outgoing = CachedOutgoing.create(voice.id, person.id, "", System.currentTimeMillis(), persistent,
+                        val persistent = media.persistForQueue(captured)
+                        val outgoing = CachedOutgoing.create(captured.id, person.id, "", System.currentTimeMillis(), persistent,
                             quote?.remoteId, if (quote?.mine == true) "Вы" else person.name, quote?.let(::replyPreview))
                         localCache.enqueue(outgoing)
-                        try { media.removeLocal(voice) }
+                        try { media.removeLocal(captured) }
                         catch (failure: java.io.IOException) { android.util.Log.w("SalomVoice", "Could not clean recording cache", failure) }
                         outgoing
                     }
@@ -502,9 +521,44 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
-                android.util.Log.w("SalomVoice", "Recorder finish failed", failure)
-                sendError = failure.message ?: "Не удалось сохранить запись"
+                android.util.Log.w("SalomMedia", "Could not enqueue recording", failure)
+                sendError = failure.message ?: failureLabel
             } finally { preparing = false; liveLevels = emptyList() }
+        }
+    }
+    fun finishVoice() {
+        if (!recording) return
+        recording = false
+        enqueueRecording("Не удалось сохранить голосовое") { recorder.finish() }
+    }
+    val videoPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        sendError = if (grants.isNotEmpty() && grants.values.all { it }) "Удерживай камеру, чтобы записать видеокружок"
+            else "Для видеокружка разреши доступ к камере и микрофону"
+    }
+    fun startVideoNote() {
+        if (busy || activeCall != null) return
+        val permissions = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            .filterNot { hasCallPermission(it) }
+        if (permissions.isNotEmpty()) {
+            videoPermissions.launch(permissions.toTypedArray())
+            return
+        }
+        audio.stop()
+        focusManager.clearFocus()
+        keyboard?.hide()
+        sendError = null
+        val (attachment, file) = try {
+            media.newVideoNoteFile()
+        } catch (_: Exception) {
+            sendError = "Не удалось подготовить файл для записи"
+            return
+        }
+        videoCapture = VideoNoteCapture(context, file) { duration, error ->
+            videoCapture = null
+            sendError = error
+            if (duration != null) {
+                enqueueRecording("Не удалось сохранить видеокружок") { attachment.copy(size = file.length()) }
+            }
         }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -517,7 +571,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             sendError = "Для голосовых сообщений разреши доступ к микрофону"
         }
     }
-    val microphoneAvailable by rememberUpdatedState(!busy && draft.isBlank() && selected == null && editingMessage == null)
+    val microphoneAvailable by rememberUpdatedState(!busy && activeCall == null && draft.isBlank() && selected == null && editingMessage == null)
     val beginHold by rememberUpdatedState<() -> Boolean>({
         if (hasCallPermission(Manifest.permission.RECORD_AUDIO)) {
             startVoice()
@@ -534,13 +588,22 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             sendError = "Запиши хотя бы одну секунду"
         }
     })
-    val abortHold by rememberUpdatedState<() -> Unit>({ cancelVoice() })
-    DisposableEffect(lifecycle, recorder, audio) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) { cancelVoice(); audio.stop() } }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); cancelVoice(); audio.stop() }
+    val startHold by rememberUpdatedState<() -> Unit>({ if (cameraMode) startVideoNote() else beginHold() })
+    val finishHold by rememberUpdatedState<() -> Unit>({
+        val capture = videoCapture
+        if (capture != null) capture.stop(send = true) else releaseHold()
+    })
+    fun cancelRecording() {
+        videoCapture?.stop(send = false)
+        cancelVoice()
     }
-    androidx.activity.compose.BackHandler(recording || startingVoice) { cancelVoice() }
+    val abortHold by rememberUpdatedState<() -> Unit>({ cancelRecording() })
+    DisposableEffect(lifecycle, recorder, audio) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) { cancelRecording(); audio.stop() } }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); cancelRecording(); audio.stop() }
+    }
+    androidx.activity.compose.BackHandler(recording || startingVoice || videoCapture != null) { cancelRecording() }
     LaunchedEffect(recording) {
         while (recording) {
             delay(120); recordTime = recorder.elapsed(); liveLevels = (liveLevels.takeLast(31) + recorder.sample())
@@ -757,7 +820,13 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                                 if (CallSessionManager.incoming(event.callId) || CallSessionManager.current(event.callId) == CallSessionManager.State.RINGING)
                                     activeCall = CallPresentation(event.callId, person.id, event.callerName ?: person.name, true, "incoming", event.video)
                             }
-                            "call_state" -> if (event.callId == activeCall?.callId && event.state != null) {
+                            "call_state" -> {
+                                if (event.state == "missed" && event.peerId == person.id && !saved) {
+                                    val n = missedCalls + 1
+                                    missedCalls = n
+                                    store.save("missed_" + person.id, n.toString())
+                                }
+                                if (event.callId == activeCall?.callId && event.state != null) {
                                 if (event.state == "accepted" && activeCall?.incoming == false && CallSessionManager.accept(event.callId.orEmpty())) {
                                     activeCall = activeCall?.copy(state = "connecting")
                                     scope.launch { runCatching { directory.updateCall(event.callId.orEmpty(), "heartbeat") } }
@@ -769,6 +838,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                                     engineReady = false
                                     pendingCallSignals = emptyList()
                                     onCallIntentHandled()
+                                }
                                 }
                             }
                             "call_signal" -> if (event.callId == activeCall?.callId && event.signalKind != null && event.signalPayload != null) {
@@ -867,10 +937,10 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         }
     }
     val dark = MaterialTheme.colorScheme.background.red < .5f
-    val background = if (dark) listOf(Color(0xFF111D27), Color(0xFF17232B)) else listOf(Color(0xFFF2F0E6), Color(0xFFECEEE6))
-    val chatBackground = remember(dark) { Brush.verticalGradient(background) }
-    val chatSurface = if (dark) Color(0xFF23303D) else Color.White
+    val chatAccent = MaterialTheme.colorScheme.primary
+    val chatSurface = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) .94f else .96f)
     val call = activeCall
+    LaunchedEffect(call?.callId) { if (call != null) cancelRecording() }
     var minimizedCall by remember(call?.callId) { mutableStateOf(false) }
     var connectedAt by remember(call?.callId) { mutableLongStateOf(0L) }
     var callDuration by remember(call?.callId) { mutableStateOf<String?>(null) }
@@ -883,34 +953,46 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         }
     }
     androidx.activity.compose.BackHandler(call != null && minimizedCall) { minimizedCall = false }
-    Column(Modifier.fillMaxSize().background(chatBackground).paint(painterResource(chatWallpaperResource(wallpaperId)), contentScale = ContentScale.Crop)) {
+    Box(Modifier.fillMaxSize().salomWallpaper(wallpaperId, dark)) {
+    Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF111721))
-                .heightIn(min = 60.dp).padding(start = 2.dp, end = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp)
+                .frostedPanel(RoundedCornerShape(20.dp)).heightIn(min = 52.dp).padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ChatHeaderAction("back", "Назад") { if (recording || startingVoice) cancelVoice() else onBack() }
+            ChatHeaderAction("back", "Назад") { if (recording || startingVoice || videoCapture != null) cancelRecording() else onBack() }
             Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = !saved && !recording && !startingVoice, role = Role.Button, onClickLabel = "Открыть профиль") {
+                .clickable(enabled = !saved && !busy, role = Role.Button, onClickLabel = "Открыть профиль") {
                     showPeerProfile = true
                 }, verticalAlignment = Alignment.CenterVertically) {
-            Avatar(person, size = 38)
+            Avatar(person, size = 34)
             Column(Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)) {
-                Text(person.name, color = Color.White, fontSize = 17.sp, lineHeight = 21.sp,
+                Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val status = when {
-                    saved -> "Только для тебя"
-                    peerTyping -> "печатает…"
-                    peerOnline -> "в сети"
-                    else -> "не в сети"
+                if (peerTyping && !saved) {
+                    AnimatedVisibility(visible = peerTyping,
+                        enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 4 },
+                        exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it / 4 }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TypingDots()
+                            Spacer(Modifier.width(5.dp))
+                            Text("печатает…", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 15.sp)
+                        }
+                    }
+                } else {
+                    val status = when {
+                        saved -> "Только для тебя"
+                        peerOnline -> "в сети"
+                        else -> "не в сети"
+                    }
+                    Text(status, color = if (!saved && peerOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(status, color = if (!saved && (peerOnline || peerTyping)) Color(0xFFFFD766) else Color(0xFFB6BECC),
-                    fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             }
             if (!saved) {
-                ChatHeaderAction("video", "Видеозвонок") { startOutgoingCall(true) }
-                ChatHeaderAction("phone", "Аудиозвонок") { startOutgoingCall(false) }
+                ChatHeaderAction("video", "Видеозвонок", enabled = !busy) { startOutgoingCall(true) }
+                ChatHeaderAction("phone", "Аудиозвонок", enabled = !busy) { startOutgoingCall(false) }
             }
             Box {
                 ChatHeaderAction("menu", "Меню диалога", enabled = !busy) { menu = true }
@@ -946,15 +1028,41 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         if (uploadingId != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Загрузка ${(uploadProgress * 100).toInt()}%", fontSize = 12.sp)
-                LinearProgressIndicator(progress = { uploadProgress }, modifier = Modifier.fillMaxWidth(), color = Yellow)
+                LinearProgressIndicator(progress = { uploadProgress }, modifier = Modifier.fillMaxWidth(), color = SalomAccent)
             }
             TextButton(onClick = {
                 pausedUploadId = uploadingId
                 transferJob?.cancel()
             }) { Text("Отмена") }
         }
+        AnimatedVisibility(visible = missedCalls > 0 && !missedSeen,
+            enter = fadeIn(tween(240)) + slideInVertically(tween(260)) { -it },
+            exit = fadeOut(tween(180))) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(14.dp)).background(chatSurface.copy(alpha = .9f))
+                .clickable { missedSeen = true; store.save("missed_" + person.id, "0"); missedCalls = 0 }
+                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChatGlyph("phone", MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text(if (missedCalls == 1) "Пропущенный звонок" else "Пропущенные звонки ($missedCalls)",
+                    modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                Text("Скрыть", color = SalomAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
         if (messages.isEmpty() && queuedOutgoing.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = Yellow, strokeWidth = 2.dp)
+            if (loading) {
+                val shimmer by rememberInfiniteTransition(label = "chat-skeleton").animateFloat(
+                    initialValue = 0.4f, targetValue = 0.85f,
+                    animationSpec = infiniteRepeatable<Float>(tween(700), RepeatMode.Reverse), label = "chat-skeleton-alpha")
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(6) { index ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (index % 2 == 0) Arrangement.End else Arrangement.Start) {
+                            Box(Modifier.width(if (index % 2 == 0) 220.dp else 180.dp).height(54.dp)
+                                .clip(RoundedCornerShape(17.dp)).background(chatSurface.copy(alpha = shimmer)))
+                        }
+                    }
+                }
+            }
             else Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (saved) "Избранное" else "Начни с «Салом»", fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 Text(if (saved) "Сообщения и файлы для себя" else "Напиши сообщение или отправь фото", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
@@ -979,17 +1087,57 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                     }
                 }
             }
-            itemsIndexed(messages.asReversed()) { index, message ->
+            itemsIndexed(messages.asReversed(), key = { index, message ->
+                if (message.remoteId > 0) "remote-${message.remoteId}" else "local-${messages.lastIndex - index}"
+            }) { index, message ->
                 val newer = if (index > 0) messages[messages.lastIndex - index + 1] else null
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                var actionMenu by remember { mutableStateOf<MessageMenuMode?>(null) }
+                val canReact = !saved && message.remoteId > 0
+                BoxWithConstraints(Modifier.animateItem(fadeOutSpec = null).fillMaxWidth()) {
                     ChatMessage(message, maxWidth * .82f, media, audio, newer != null && newer.mine == message.mine && newer.time == message.time,
-                        onReply = { if (!saved) replyingTo = message }, onLongPress = { messageActions = message },
-                        onReact = if (!saved && message.remoteId > 0) ({ reactionTarget = message }) else null,
+                        onLongPress = { actionMenu = MessageMenuMode.ACTIONS },
+                        onReact = if (canReact) ({ actionMenu = MessageMenuMode.REACTIONS }) else null,
                         onPreview = { previewAttachment = it },
                         onLocation = { openLocationMap(it) }, peerName = person.name, onQuote = { quoteId ->
                             val index = messages.asReversed().indexOfFirst { it.remoteId == quoteId }
                             if (index < 0) sendError = "Исходное сообщение недоступно в загруженной истории."
                             else scope.launch { listState.animateScrollToItem(index + queuedOutgoing.size) }
+                        }, actionsMenu = {
+                            val photo = message.attachment?.takeIf { Build.VERSION.SDK_INT >= 29 && SalomPhotos.galleryMime(it.mime) }
+                            MessageActionsMenu(
+                                mode = actionMenu,
+                                onDismiss = { actionMenu = null },
+                                currentReaction = message.myReaction,
+                                onReact = if (canReact) ({ emoji ->
+                                    actionMenu = null
+                                    reactToMessage(message, emoji)
+                                }) else null,
+                                onReply = { replyingTo = message; editingMessage = null; actionMenu = null },
+                                onCopy = if (message.text.isNotBlank()) ({
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Сообщение", message.text))
+                                    actionMenu = null
+                                }) else null,
+                                onSave = if (photo != null) ({
+                                    actionMenu = null
+                                    scope.launch {
+                                        try {
+                                            media.savePhoto(photo)
+                                            android.widget.Toast.makeText(context, "Фото сохранено в галерею SALOM", android.widget.Toast.LENGTH_SHORT).show()
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (_: Exception) { sendError = "Не удалось сохранить фото" }
+                                    }
+                                }) else null,
+                                onEdit = if (message.mine && message.attachment == null) ({
+                                    editingMessage = message
+                                    replyingTo = null
+                                    draft = message.text
+                                    selected = null
+                                    uploaded = null
+                                    actionMenu = null
+                                }) else null,
+                                onDelete = { confirmDeleteMessage = message; actionMenu = null },
+                            )
                         })
                 }
             }
@@ -1021,7 +1169,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                     Column(Modifier.weight(1f).padding(start=if (attachment.mime.startsWith("image/")) 8.dp else 2.dp)) {
                         Text(attachment.name,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,lineHeight=16.sp)
                         Text(if(sending) "Загрузка ${(uploadProgress * 100).toInt().coerceIn(0,100)}%" else fileSize(attachment.size),fontSize=10.sp,lineHeight=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (sending) LinearProgressIndicator(progress={uploadProgress},modifier=Modifier.fillMaxWidth().padding(top=3.dp),color=Yellow,trackColor=Yellow.copy(alpha=.18f))
+                        if (sending) LinearProgressIndicator(progress={uploadProgress},modifier=Modifier.fillMaxWidth().padding(top=3.dp),color=SalomAccent,trackColor=SalomAccent.copy(alpha=.18f))
                     }
                 }
                 ChatAction("close","Убрать вложение",enabled=!busy) { audio.stop(); scope.launch { media.removeLocal(attachment); selected=null; uploaded=null } }
@@ -1029,35 +1177,35 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         }
         (editingMessage ?: replyingTo)?.let { quote ->
             Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(chatSurface).padding(start = 10.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(2.dp).heightIn(min = 28.dp).background(Yellow))
+                Box(Modifier.width(2.dp).heightIn(min = 28.dp).background(SalomAccent))
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(if (editingMessage != null) "Редактирование" else if (quote.mine) "Ответ себе" else "Ответ ${person.name}", fontSize = 11.sp, lineHeight = 14.sp, color = if (dark) Yellow else Color(0xFF987400), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(if (editingMessage != null) "Редактирование" else if (quote.mine) "Ответ себе" else "Ответ ${person.name}", fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(replyPreview(quote), fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ChatAction("close", "Отменить") { if(editingMessage!=null) { editingMessage=null; draft="" } else replyingTo = null }
             }
         }
-        if (preparing || clearing) LinearProgressIndicator(Modifier.fillMaxWidth(),color=Yellow)
-        Row(Modifier.fillMaxWidth().padding(horizontal=7.dp,vertical=5.dp),verticalAlignment=Alignment.Bottom) {
-            val inputShape=RoundedCornerShape(24.dp)
+        if (preparing || clearing) LinearProgressIndicator(Modifier.fillMaxWidth(),color=SalomAccent)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.Bottom) {
+            val inputShape = RoundedCornerShape(23.dp)
             val composerBorder by animateColorAsState(
-                if (composerFocused && !recording) Yellow.copy(alpha = .62f) else
+                if (composerFocused && !recording) chatAccent.copy(alpha = .62f) else
                     if (dark) Color.White.copy(alpha = .09f) else Color.Black.copy(alpha = .07f),
                 animationSpec = tween(180), label = "composer-focus")
-            Row(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min=40.dp).clip(inputShape).background(chatSurface)
-                .border(.7.dp,composerBorder,inputShape)
+            Row(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min = 46.dp).frostedPanel(inputShape)
+                .border(.7.dp, composerBorder, inputShape)
                 .padding(start=if(recording) 0.dp else 14.dp),verticalAlignment=Alignment.CenterVertically) {
                 if (recording) {
                     ChatAction("close","Отменить запись",compact=true) { cancelVoice() }
                     Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE46B64)))
                     Text(audioTime(recordTime),fontSize=14.sp,lineHeight=18.sp,modifier=Modifier.padding(horizontal=8.dp),color=if(dark) Color.White else Ink)
-                    Waveform(liveLevels,0f,Yellow,Modifier.weight(1f).height(26.dp).padding(end=12.dp))
+                    Waveform(liveLevels,0f,chatAccent,Modifier.weight(1f).height(26.dp).padding(end=12.dp))
                     Text("← Отмена", maxLines = 1, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     BasicTextField(draft, { draft = it.take(4000) }, enabled = !busy,
                         modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused }.padding(vertical = 8.dp),
                         textStyle = TextStyle(color = if (dark) Color(0xFFEEF2F5) else Ink, fontSize = 15.sp, lineHeight = 20.sp),
-                        cursorBrush = SolidColor(Yellow), maxLines = 4, decorationBox = { inner ->
+                        cursorBrush = SolidColor(chatAccent), maxLines = 4, decorationBox = { inner ->
                             Box {
                                 val placeholderOpacity by animateFloatAsState(
                                     if (draft.isEmpty()) 1f else 0f, tween(120), label = "composer-placeholder")
@@ -1076,8 +1224,14 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 }
                     val hasContent=draft.isNotBlank() || selected!=null
                     val waiting=sending || preparing || clearing || startingVoice
-                    val action=if(waiting) "busy" else if(recording) "holding" else if(hasContent) "send" else "mic"
-                    Box(Modifier.padding(end=4.dp).size(42.dp)
+                    val action = when {
+                        waiting || videoCapture?.finalizing == true -> "busy"
+                        recording -> "holding"
+                        hasContent -> "send"
+                        cameraMode -> "video"
+                        else -> "mic"
+                    }
+                    Box(Modifier.padding(end = 3.dp).size(42.dp)
                         // Keep the same pointer target while recording replaces the text field.
                         .pointerInput(person.id) {
                             val swipeDistance = 64.dp.toPx()
@@ -1085,43 +1239,63 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 if (!microphoneAvailable || down.isConsumed) return@awaitEachGesture
                                 down.consume()
-                                if (!beginHold()) return@awaitEachGesture
-                                var ended = false
-                                try {
-                                    while (!ended) {
+                                val tapped = withTimeoutOrNull(320L) {
+                                    while (true) {
                                         val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                        val result = if (change == null) VoiceHoldAction.CANCEL else VoicePolicy.holdAction(
-                                            leftDistance = down.position.x - change.position.x,
-                                            threshold = swipeDistance,
-                                            pressed = change.pressed,
-                                            interrupted = change.isConsumed
+                                            ?: return@withTimeoutOrNull false
+                                        if (change.isConsumed || down.position.x - change.position.x >= swipeDistance) {
+                                            return@withTimeoutOrNull false
+                                        }
+                                        change.consume()
+                                        if (!change.pressed) return@withTimeoutOrNull true
+                                    }
+                                    @Suppress("UNREACHABLE_CODE")
+                                    false
+                                }
+                                if (tapped != null) {
+                                    if (tapped) cameraMode = !cameraMode
+                                    return@awaitEachGesture
+                                }
+                                var released = false
+                                try {
+                                    startHold()
+                                    while (true) {
+                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                        val gesture = VoicePolicy.holdAction(
+                                            down.position.x - change.position.x, swipeDistance, change.pressed, change.isConsumed
                                         )
-                                        change?.consume()
-                                        ended = result != VoiceHoldAction.CONTINUE
-                                        when (result) {
-                                            VoiceHoldAction.RELEASE -> releaseHold()
-                                            VoiceHoldAction.CANCEL -> abortHold()
+                                        change.consume()
+                                        when (gesture) {
+                                            VoiceHoldAction.RELEASE -> { released = true; finishHold(); break }
+                                            VoiceHoldAction.CANCEL -> break
                                             VoiceHoldAction.CONTINUE -> Unit
                                         }
                                     }
                                 } finally {
-                                    if (!ended) abortHold()
+                                    if (!released) abortHold()
                                 }
                             }
                         }
-                        .clip(CircleShape).background(Yellow.copy(alpha=if(waiting) .65f else 1f))
+                        .clip(CircleShape).background(SalomAccent.copy(alpha=if(waiting) .65f else 1f))
                         .then(if (action == "send") Modifier.clickable(role = Role.Button, onClick = send) else Modifier)
                         .semantics { contentDescription=when(action){
-                            "mic" -> "Удерживай для записи голосового"
+                            "mic" -> "Нажми для смены режима, удерживай для голосового"
+                            "video" -> "Нажми для микрофона, удерживай для видеокружка"
                             "holding" -> "Отпусти для отправки голосового"
                             "busy" -> "Обработка сообщения"
                             else -> "Отправить"
                         } },contentAlignment=Alignment.Center) {
                         AnimatedContent(action,transitionSpec={ (fadeIn(tween(140))+scaleIn(initialScale=.6f,animationSpec=tween(160))) togetherWith (fadeOut(tween(90))+scaleOut(targetScale=.65f,animationSpec=tween(100))) },label="microphone-send") { mode ->
-                            if(mode=="busy") CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=Ink) else ChatGlyph(if (mode == "holding") "mic" else mode,Ink)
+                            if(mode=="busy") CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=Ink)
+                            else ChatGlyph(if (mode == "holding") "mic" else mode,Ink)
                         }
                     }
             }
+        }
+    }
+
+        videoCapture?.let { capture ->
+            VideoNotePreview(capture, LocalLifecycleOwner.current, Modifier.align(Alignment.Center))
         }
     }
 
@@ -1156,11 +1330,13 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         title = { Text("Фон чата") },
         text = {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("midnight" to "Ночь", "garden" to "Сад", "indigo" to "Индиго").forEach { (id, name) ->
+                chatWallpaperChoices.forEach { (id, name) ->
                     Column(Modifier.width(88.dp).clip(RoundedCornerShape(13.dp)).clickable {
                         onWallpaperChange(id); showWallpapers = false
                     }.padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(painterResource(chatWallpaperResource(id)), contentDescription = name, modifier = Modifier.fillMaxWidth().height(152.dp).clip(RoundedCornerShape(11.dp)).then(if (wallpaperId == id) Modifier.border(2.dp, Yellow, RoundedCornerShape(11.dp)) else Modifier), contentScale = ContentScale.Crop)
+                        val shape = RoundedCornerShape(11.dp)
+                        Box(Modifier.fillMaxWidth().height(132.dp).clip(shape).salomWallpaper(id, dark)
+                            .then(if (wallpaperId == id) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier))
                         Text(if (wallpaperId == id) "$name ✓" else name, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp), color = if (wallpaperId == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
@@ -1190,63 +1366,6 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         TextButton(onClick={runLocationAction("once")}) { Text("Отправить место сейчас") }
         TextButton(onClick={runLocationAction("live")}) { Text("Начать передачу") }
     }},dismissButton={TextButton(onClick={showLocationOptions=false}) { Text("Отмена") }})
-
-    (reactionTarget ?: messageActions)?.let { target ->
-        val reactionsOnly = reactionTarget != null
-        ModalBottomSheet(onDismissRequest = { reactionTarget = null; messageActions = null }, containerColor = chatSurface) {
-            if (reactionsOnly) Text("Реакция", Modifier.padding(horizontal = 20.dp), fontWeight = FontWeight.SemiBold)
-            if (!saved && target.remoteId > 0) {
-                val currentReaction = messages.firstOrNull { it.remoteId == target.remoteId }?.myReaction
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("👍", "❤️", "😂", "😮", "😢", "🔥").forEach { emoji ->
-                        TextButton(
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                reactionTarget = null
-                                messageActions = null
-                                scope.launch {
-                                    try {
-                                        directory.setReaction(target.remoteId, emoji.takeUnless { it == currentReaction })
-                                        syncRequests.trySend(Unit)
-                                    } catch (cancelled: CancellationException) { throw cancelled }
-                                    catch (failure: DirectoryException) {
-                                        sendError = if (failure.status == 404 && failure.message == "Not Found")
-                                            "Реакции появятся после обновления сервера." else failure.message
-                                    }
-                                    catch (_: Exception) { sendError = "Не удалось изменить реакцию. Попробуй ещё раз." }
-                                }
-                            },
-                            colors = ButtonDefaults.textButtonColors(
-                                containerColor = if (emoji == currentReaction) Yellow.copy(alpha = .22f) else Color.Transparent)
-                        ) { Text(emoji, fontSize = 19.sp) }
-                    }
-                }
-            }
-            if (!reactionsOnly) {
-            Text("Сообщение",modifier=Modifier.padding(horizontal=20.dp,vertical=6.dp),fontSize=17.sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-            ListItem(headlineContent={Text("Ответить")},leadingContent={Text("↩",fontSize=22.sp)},modifier=Modifier.clickable { replyingTo=target; editingMessage=null; messageActions=null },colors=ListItemDefaults.colors(containerColor=Color.Transparent))
-            ListItem(headlineContent={Text("Копировать")},leadingContent={Text("▢",fontSize=20.sp)},modifier=Modifier.clickable {
-                if(target.text.isNotBlank()) { val clipboard=context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Сообщение",target.text)) }
-                messageActions=null
-            },colors=ListItemDefaults.colors(containerColor=Color.Transparent))
-            target.attachment?.takeIf { Build.VERSION.SDK_INT >= 29 && SalomPhotos.galleryMime(it.mime) }?.let { photo ->
-                ListItem(headlineContent = { Text("Сохранить фото") }, modifier = Modifier.clickable {
-                    messageActions = null
-                    scope.launch {
-                        try {
-                            media.savePhoto(photo)
-                            android.widget.Toast.makeText(context, "Фото сохранено в галерею SALOM", android.widget.Toast.LENGTH_SHORT).show()
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { sendError = "Не удалось сохранить фото" }
-                    }
-                }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
-            }
-            if(target.mine && target.attachment==null) ListItem(headlineContent={Text("Редактировать")},leadingContent={Text("✎",fontSize=20.sp)},modifier=Modifier.clickable { editingMessage=target; replyingTo=null; draft=target.text; selected=null; uploaded=null; messageActions=null },colors=ListItemDefaults.colors(containerColor=Color.Transparent))
-            ListItem(headlineContent={Text("Удалить",color=MaterialTheme.colorScheme.error)},leadingContent={Text("⌫",fontSize=20.sp,color=MaterialTheme.colorScheme.error)},modifier=Modifier.clickable { confirmDeleteMessage=target; messageActions=null },colors=ListItemDefaults.colors(containerColor=Color.Transparent))
-            }
-            Spacer(Modifier.height(20.dp))
-        }
-    }
 
     if (showPeerProfile && activeCall == null) {
         PeerProfileDialog(person, directory, peerOnline, onDismiss = { showPeerProfile = false })
@@ -1310,7 +1429,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
 private fun SelectedAttachmentPreview(attachment: Attachment, media: MediaFiles) {
     var bitmap by remember(attachment.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(attachment.id) { bitmap = runCatching { media.bitmap(attachment) }.getOrNull() }
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Yellow.copy(alpha=.15f)),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(SalomAccent.copy(alpha=.15f)),contentAlignment=Alignment.Center) {
         bitmap?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) } ?: Text("▧",fontSize=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -1376,8 +1495,9 @@ internal fun AttachmentBubble(
     LaunchedEffect(attachment.id, attempt) {
         if (photo) {
             loading = true
+            downloadProgress = 0f
             try {
-                bitmap = media.preview(attachment, 640) ?: throw DirectoryException("Не удалось открыть фото")
+                bitmap = media.preview(attachment, 640) { downloadProgress = it } ?: throw DirectoryException("Не удалось открыть фото")
                 error = null
             }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -1423,9 +1543,9 @@ internal fun AttachmentBubble(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.widthIn(max = 185.dp)) { Text(attachment.name, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = color); Text(fileSize(attachment.size), fontSize = 10.sp, lineHeight = 13.sp, color = color.copy(alpha = .65f)) }
         }
-        if (loading && openJob != null) {
-            LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth(), color = color)
-            TextButton(onClick = { openJob?.cancel() }) { Text("Отмена · ${(downloadProgress * 100).toInt()}%", fontSize = 11.sp) }
+        if (loading) {
+            MediaDownloadProgress(downloadProgress, color, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp))
+            if (openJob != null) TextButton(onClick = { openJob?.cancel() }) { Text("Отмена", fontSize = 11.sp) }
         }
         if (photo && image == null) photoMeta?.let { Box(Modifier.align(Alignment.End)) { it() } }
         error?.let { Text(it, fontSize = 10.sp, color = color, modifier = Modifier.padding(horizontal = if (photo) 10.dp else 0.dp)) }
@@ -1440,7 +1560,10 @@ private fun ChatHeaderAction(kind: String, label: String, enabled: Boolean = tru
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center
     ) {
-        ChatGlyph(kind, Color.White.copy(alpha = if (enabled) 1f else .4f))
+        Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .065f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            ChatGlyph(kind, MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .4f))
+        }
     }
 }
 

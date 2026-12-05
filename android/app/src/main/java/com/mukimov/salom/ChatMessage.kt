@@ -34,34 +34,48 @@ import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ChatMessage(message: Message, maxWidth: androidx.compose.ui.unit.Dp, media: MediaFiles, player: ChatAudioPlayer, grouped: Boolean, onReply: (() -> Unit)? = null, onLongPress: (() -> Unit)? = null, onLocation: ((String) -> Unit)? = null, peerName: String = "Собеседник", onQuote: ((Long) -> Unit)? = null, onReact: (() -> Unit)? = null, onPreview: ((Attachment) -> Unit)? = null) {
+internal fun ChatMessage(
+    message: Message, maxWidth: androidx.compose.ui.unit.Dp, media: MediaFiles, player: ChatAudioPlayer,
+    grouped: Boolean, onLongPress: (() -> Unit)? = null, onLocation: ((String) -> Unit)? = null,
+    peerName: String = "Собеседник", onQuote: ((Long) -> Unit)? = null, onReact: (() -> Unit)? = null,
+    onPreview: ((Attachment) -> Unit)? = null, actionsMenu: @Composable () -> Unit = {},
+) {
     val dark = MaterialTheme.colorScheme.background.red < .5f
-    val textColor = if (message.mine) (if (dark) Color(0xFFFFF0BD) else Ink) else (if (dark) Color(0xFFECF1F6) else Ink)
-    val bubbleColor = if (message.mine) (if (dark) Color(0xFF45452C) else Color(0xFFFFEDB2)) else (if (dark) Color(0xFF23313D) else Color.White)
+    val palette = MaterialTheme.colorScheme
+    val textColor = if (message.mine) palette.onPrimaryContainer else palette.onSurface
+    val bubbleColor = if (message.mine) palette.primaryContainer.copy(alpha = .98f) else palette.surface.copy(alpha = .96f)
     val reactions = listOfNotNull(message.myReaction, message.peerReaction).groupingBy { it }.eachCount()
+    val reactionLabel = reactions.entries.joinToString("   ") { (emoji, count) -> "$emoji $count" }
+    val reactionClick = if (onReact != null) Modifier.clickable(onClickLabel = "Поставить реакцию", onClick = onReact) else Modifier
     val album = message.attachment?.takeIf { it.extraPhotos.isNotEmpty() }?.photos.orEmpty()
     val photo = message.attachment?.previewKind() == PreviewKind.PHOTO
+    val videoNote = message.attachment?.isVideoNote == true
     val actions = Modifier.combinedClickable(
-        enabled = onReact != null || onLongPress != null || onReply != null,
+        enabled = onReact != null || onLongPress != null,
         onClickLabel = if (onReact != null) "Поставить реакцию" else null,
-        onClick = { onReact?.invoke() ?: onLongPress?.invoke() ?: onReply?.invoke() },
+        onClick = { (onReact ?: onLongPress)?.invoke() },
         onLongClickLabel = "Действия с сообщением",
-        onLongClick = onLongPress ?: onReply,
+        onLongClick = onLongPress,
     )
-    val emoji = reactions.isEmpty() && message.attachment == null && message.replyPreview == null && !message.edited && VoicePolicy.emojiOnly(message.text)
+    val emoji = message.attachment == null && message.replyPreview == null && !message.edited && VoicePolicy.emojiOnly(message.text)
     Row(Modifier.fillMaxWidth().padding(top = if (grouped) 1.dp else 5.dp), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
         if (emoji) Column(actions, horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
             Text(message.text, fontSize = 44.sp, lineHeight = 55.sp, modifier = Modifier.padding(horizontal = 6.dp))
-            if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Color(0x30202D38) else Color(0x20FFFFFF)).padding(horizontal = 5.dp, vertical = 1.dp))
-        } else Column(Modifier.widthIn(max = maxWidth).clip(RoundedCornerShape(17.dp,17.dp,if (message.mine) 5.dp else 17.dp,if (message.mine) 17.dp else 5.dp)).background(bubbleColor).then(actions).padding(horizontal=if (photo) 0.dp else 10.dp,vertical=if (photo) 0.dp else 6.dp)) {
+            if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Color(0x30251F31) else Color(0x20FFFFFF)).padding(horizontal = 5.dp, vertical = 1.dp))
+            AnimatedReactionLabel(reactionLabel, textColor,
+                modifier = if (reactionLabel.isNotEmpty()) reactionClick else Modifier,
+                textModifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+            actionsMenu()
+        } else Column(Modifier.widthIn(max = maxWidth).clip(RoundedCornerShape(17.dp,17.dp,if (message.mine) 5.dp else 17.dp,if (message.mine) 17.dp else 5.dp)).background(if (videoNote) Color.Transparent else bubbleColor).then(actions)
+            .padding(horizontal = if (photo || videoNote) 0.dp else 10.dp, vertical = if (photo || videoNote) 0.dp else 5.dp)) {
             message.replyPreview?.let { preview ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(if (dark) Color.White.copy(alpha = .055f) else Color.Black.copy(alpha = .045f))
                     .clickable(enabled = message.replyToId != null && onQuote != null, onClickLabel = "Перейти к сообщению") {
                         message.replyToId?.let { onQuote?.invoke(it) }
                     }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(2.dp).heightIn(min = 27.dp).background(if (message.mine) Yellow else Color(0xFF4AA5E5)))
+                    Box(Modifier.width(2.dp).heightIn(min = 27.dp).background(if (message.mine) SalomAccent else Color(0xFF4AA5E5)))
                     Column(Modifier.weight(1f).padding(start = 7.dp, end = 4.dp)) {
-                        Text(message.replyAuthor?.takeUnless { it == "Собеседник" } ?: peerName, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = if (message.mine) (if (dark) Yellow else Color(0xFF987400)) else Color(0xFF4AA5E5), maxLines = 1)
+                        Text(message.replyAuthor?.takeUnless { it == "Собеседник" } ?: peerName, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = if (message.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         Text(preview, fontSize = 11.sp, lineHeight = 14.sp, color = textColor.copy(alpha = .88f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
@@ -85,21 +99,15 @@ internal fun ChatMessage(message: Message, maxWidth: androidx.compose.ui.unit.Dp
                                 row.forEach { image ->
                                     Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(5.dp))
                                         .combinedClickable(onClick = { onPreview?.invoke(image) }, onLongClick = onLongPress)) {
-                                        val bitmap by produceState<android.graphics.Bitmap?>(null, image.id) {
-                                            value = try { media.preview(image, 420) }
-                                            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                            catch (_: Exception) { null }
-                                        }
-                                        if (bitmap != null) androidx.compose.foundation.Image(bitmap!!.asImageBitmap(), image.name,
-                                            Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                                        else Text("Фото", Modifier.align(Alignment.Center), color = textColor)
+                                        AlbumThumbnail(image, media, textColor)
                                     }
                                 }
                                 if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
-                } else if (attachment.mime.startsWith("audio/")) AudioBubble(attachment, player, textColor)
+                } else if (attachment.isVideoNote) VideoNoteBubble(attachment, media, textColor, player, onLongPress)
+                else if (attachment.mime.startsWith("audio/")) AudioBubble(attachment, player, textColor, onLongPress)
                 else AttachmentBubble(attachment, media, textColor, maxWidth, onLongPress, onPreview,
                     photoMeta = if (photo && message.time.isNotEmpty()) {
                         {
@@ -118,13 +126,38 @@ internal fun ChatMessage(message: Message, maxWidth: androidx.compose.ui.unit.Dp
                 if ((!photo || album.isNotEmpty()) && message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.align(Alignment.End).padding(top=2.dp), textColor)
             }
             if (message.edited) Text("изменено",fontSize=9.sp,fontStyle=androidx.compose.ui.text.font.FontStyle.Italic,color=textColor.copy(alpha=.6f),modifier=Modifier.align(Alignment.End).padding(top=1.dp))
-            if (reactions.isNotEmpty() || (onReact != null && (attachment != null || message.locationId != null))) {
-                val label = reactions.entries.joinToString("   ") { (emoji, count) -> "$emoji $count" }
-                val reactionClick = if (onReact != null) Modifier.clickable(onClickLabel = "Поставить реакцию", onClick = onReact) else Modifier
-                Text(label.ifEmpty { "☺ +" }, color = textColor, fontSize = 12.sp,
-                    modifier = Modifier.then(reactionClick).padding(horizontal = if (photo) 10.dp else 3.dp,
-                        vertical = if (onReact != null) 9.dp else 4.dp))
-            }
+            val showReactionAction = onReact != null && (attachment != null || message.locationId != null)
+            AnimatedReactionLabel(reactionLabel.ifEmpty { if (showReactionAction) "☺ +" else "" }, textColor,
+                modifier = if (showReactionAction || reactionLabel.isNotEmpty()) reactionClick else Modifier,
+                textModifier = Modifier.padding(horizontal = if (photo) 10.dp else 3.dp, vertical = 4.dp))
+            actionsMenu()
+        }
+    }
+}
+
+@Composable
+private fun AlbumThumbnail(image: Attachment, media: MediaFiles, color: Color) {
+    var attempt by remember(image.id) { mutableIntStateOf(0) }
+    var failed by remember(image.id) { mutableStateOf(false) }
+    var progress by remember(image.id) { mutableFloatStateOf(0f) }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, image.id, attempt) {
+        failed = false
+        progress = 0f
+        try {
+            value = media.preview(image, 420) { progress = it } ?: throw DirectoryException("Не удалось прочитать фото")
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val thumbnail = bitmap
+        when {
+            thumbnail != null -> androidx.compose.foundation.Image(thumbnail.asImageBitmap(), image.name,
+                Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            failed -> TextButton(onClick = { attempt++ }) { Text("Повторить", color = color, fontSize = 11.sp) }
+            else -> MediaDownloadProgress(progress, color, Modifier.fillMaxWidth().padding(8.dp))
         }
     }
 }

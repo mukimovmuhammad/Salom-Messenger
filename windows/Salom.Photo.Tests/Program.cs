@@ -122,6 +122,15 @@ try
     await cache.SaveAsync(owner, voiceId, Path.Combine(temporary.FullName, "saved.m4a"), progress, default, "audio/mp4");
     Check(calls == beforeVoice + 1, "Repeated playback, reopen and save must use a single download");
 
+    var videoId = Guid.NewGuid().ToString();
+    var beforeVideo = calls;
+    var clipPath = await cache.VideoNoteAsync(owner, videoId, progress, default);
+    var savedClip = Path.Combine(temporary.FullName, "saved-clip.mp4");
+    await cache.SaveAsync(owner, videoId, savedClip, progress, default, "video/mp4");
+    Check(Path.GetExtension(clipPath) == ".mp4" && calls == beforeVideo + 1 &&
+        File.ReadAllBytes(clipPath).SequenceEqual(File.ReadAllBytes(savedClip)),
+        "Playing and saving a video note must use a single cached download");
+
     Console.WriteLine("Photo checks passed: JPEG, PNG, WebP, GIF, size and pixels, MIME fallback, cache reuse, account isolation, retry and original save.");
 
     var pcm = Path.Combine(temporary.FullName, "fixture.wav");

@@ -26,6 +26,12 @@ Console.WriteLine("Notification replay: malformed IDs and duplicates suppressed;
 if (OperatingSystem.IsWindows())
 {
     var installation = Path.Combine(Path.GetTempPath(), "SALOM-policy-" + Guid.NewGuid(), "Salom.Desktop.exe");
+    using var restoreListener = DesktopInstance.CreateRestoreEvent(installation);
+    using var secondLaunch = DesktopInstance.CreateRestoreEvent(installation.ToUpperInvariant());
+    using var unrelated = DesktopInstance.CreateRestoreEvent(installation + ".other");
+    secondLaunch.Set();
+    if (!restoreListener.WaitOne(0) || restoreListener.WaitOne(0) || unrelated.WaitOne(0))
+        throw new Exception("Restore event must be installation-scoped and consumed once");
     using var backgroundReady = new ManualResetEventSlim();
     Exception? backgroundError = null;
     var background = new Thread(() =>

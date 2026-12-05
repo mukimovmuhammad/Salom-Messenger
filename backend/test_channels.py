@@ -42,6 +42,15 @@ class ChannelTests(TestCase):
             item = client.get(channel + "/posts", headers=reader).json()["posts"][0]
             self.assertEqual((item["body"], item["reactions"], item["comments"], item["my_reaction"]),
                              ("Первый пост", 1, 1, "🔥"))
+            self.assertGreaterEqual(item["views"], 1)
+            notify = client.put(channel + "/notify?enabled=false", headers=reader).json()
+            self.assertEqual(notify["notify_enabled"], 0)
+            self.assertEqual(client.put(channel + "/notify?enabled=true", headers=reader).json()["notify_enabled"], 1)
+            self.assertEqual(client.put(channel + "/notify?enabled=false", headers=reader).json()["notify_enabled"], 0)
+            feed = client.get(channel + "/posts", headers=reader).json()
+            self.assertEqual(len(set(feed["reaction_choices"])), 40)
+            self.assertEqual(feed["posts"][0]["reaction_counts"], {"🔥": 1})
+            self.assertEqual(client.put(post + "/reaction", headers=reader, json={"emoji": "x"}).status_code, 422)
             self.assertEqual(client.put(post + "/reaction", headers=reader, json={"emoji": None}).status_code, 200)
             self.assertEqual(client.put(channel + "/subscription?enabled=false", headers=reader).json()["subscribers"], 0)
             file_post = str(uuid4())

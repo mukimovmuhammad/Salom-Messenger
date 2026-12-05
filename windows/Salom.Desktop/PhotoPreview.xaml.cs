@@ -51,6 +51,7 @@ public partial class PhotoPreview : System.Windows.Controls.UserControl
                 if (_load != load || load.IsCancellationRequested) return;
                 Loading.IsIndeterminate = percent == 100;
                 Loading.Value = percent;
+                StatusText.Text = percent < 100 ? $"Загружаю фото · {percent}%" : "Открываю фото…";
             });
             var photo = await window.Photos.LoadAsync(scope, id, PhotoCache.ThumbnailEdge, progress, load.Token);
             if (_load != load || load.IsCancellationRequested || window.PhotoCacheScope != scope) return;

@@ -40,8 +40,7 @@ internal class AppUpdater(application: Application) : AndroidViewModel(applicati
     private val context = application
     private val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
     val installedVersion: String = packageInfo.versionName.orEmpty()
-    @Suppress("DEPRECATION")
-    val installedCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+    val installedCode = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageInfo)
     val installedDisplayVersion: String = when (installedVersion) {
         "0.15.0" -> "$installedVersion Real-Time"
         "0.15.1" -> "$installedVersion CallCookie"
@@ -78,7 +77,9 @@ internal class AppUpdater(application: Application) : AndroidViewModel(applicati
         job = viewModelScope.launch {
             try {
                 val release = withContext(Dispatchers.IO) {
-                    try { fetchRelease() }
+                    try {
+                        fetchRelease().also { UpdateNotifications.checkAvailability(context, installedCode, installedVersion, it) }
+                    }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) {
                         val cached = preferences.getString("download_release", null)?.let { value ->
@@ -115,46 +116,6 @@ internal class AppUpdater(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private fun fetchRelease(): AppRelease {
-        val connection = updateConnection("https://mukimov.site/salom/version.json")
-        try {
-            require(connection.responseCode == 200)
-            val bytes = connection.inputStream.use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(4096)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    require(output.size() + count <= 32_768)
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
-            }
-            return parseRelease(JSONObject(bytes.toString(Charsets.UTF_8)))
-        } finally { connection.disconnect() }
-    }
-
-    private fun parseRelease(json: JSONObject): AppRelease {
-            val notes = json.optJSONArray("releaseNotes")
-            val base = AppRelease(json.getString("version"), json.getLong("versionCode"), json.getInt("minSdk"),
-                json.getString("downloadUrl"), json.getLong("size"), json.getString("sha256").lowercase(),
-                (0 until minOf(notes?.length() ?: 0, 5)).map { notes!!.getString(it).take(240) }, json.optString("displayName"))
-            val variants = json.optJSONArray("androidVariants")
-            for (abi in Build.SUPPORTED_ABIS) {
-                for (index in 0 until (variants?.length() ?: 0)) {
-                    val item = variants?.optJSONObject(index) ?: continue
-                    if (item.optString("abi") != abi) continue
-                    val variant = runCatching {
-                        val url = item.getString("downloadUrl")
-                        require(url == "https://mukimov.site/salom/salom-${base.version}-$abi.apk")
-                        base.copy(url = url, size = item.getLong("size"), sha256 = item.getString("sha256").lowercase())
-                    }.getOrNull()
-                    if (variant != null && variant.size < base.size) return variant
-                }
-            }
-            return base
-    }
-
     private fun observeDownload(release: AppRelease, id: java.util.UUID) {
         observer?.cancel()
         observer = viewModelScope.launch {
@@ -189,6 +150,7 @@ internal class AppUpdater(application: Application) : AndroidViewModel(applicati
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
             .build()
         downloadError.value = null
+        UpdateNotifications.clearAvailability(context)
         preferences.edit().putString("download_release", JSONObject()
             .put("version", release.version).put("versionCode", release.code).put("minSdk", release.minSdk)
             .put("downloadUrl", release.url).put("size", release.size).put("sha256", release.sha256)
@@ -218,6 +180,48 @@ internal class AppUpdater(application: Application) : AndroidViewModel(applicati
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) { mutableStatus.value = ready.copy(message = "Не удалось открыть установку. Попробуй ещё раз") }
     }
+}
+
+internal fun fetchRelease(): AppRelease {
+    val connection = updateConnection("https://mukimov.site/salom/version.json")
+    try {
+        val status = connection.responseCode
+        if (status == 429 || status in 500..599) throw IOException("Release manifest HTTP $status")
+        require(status == 200) { "Release manifest HTTP $status" }
+        val bytes = connection.inputStream.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4096)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= 32_768)
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+        return parseRelease(JSONObject(bytes.toString(Charsets.UTF_8)))
+    } finally { connection.disconnect() }
+}
+
+private fun parseRelease(json: JSONObject): AppRelease {
+    val notes = json.optJSONArray("releaseNotes")
+    val base = AppRelease(json.getString("version"), json.getLong("versionCode"), json.getInt("minSdk"),
+        json.getString("downloadUrl"), json.getLong("size"), json.getString("sha256").lowercase(),
+        (0 until minOf(notes?.length() ?: 0, 5)).map { notes!!.getString(it).take(240) }, json.optString("displayName"))
+    val variants = json.optJSONArray("androidVariants")
+    for (abi in Build.SUPPORTED_ABIS) {
+        for (index in 0 until (variants?.length() ?: 0)) {
+            val item = variants?.optJSONObject(index) ?: continue
+            if (item.optString("abi") != abi) continue
+            val variant = runCatching {
+                val url = item.getString("downloadUrl")
+                require(url == "https://mukimov.site/salom/salom-${base.version}-$abi.apk")
+                base.copy(url = url, size = item.getLong("size"), sha256 = item.getString("sha256").lowercase())
+            }.getOrNull()
+            if (variant != null && variant.size < base.size) return variant
+        }
+    }
+    return base
 }
 
 private fun updateConnection(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {

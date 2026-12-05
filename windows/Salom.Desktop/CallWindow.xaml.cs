@@ -11,6 +11,7 @@ public partial class CallWindow : Window
     private readonly string _callId;
     private readonly bool _isCaller;
     private readonly bool _video;
+    private readonly bool _sendVideo;
     private readonly string _peerName;
     private bool _ended;
     private bool _webReady;
@@ -22,11 +23,12 @@ public partial class CallWindow : Window
     private readonly TaskCompletionSource<bool> _mediaReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal static CallWindow? Active { get; private set; }
 
-    internal CallWindow(DesktopClient client, string callId, string peerName, bool isCaller, bool video)
+    internal CallWindow(DesktopClient client, string callId, string peerName, bool isCaller, bool video, bool sendVideo)
     {
         InitializeComponent();
         WindowAppearance.UseDarkCaption(this);
         _video = video;
+        _sendVideo = sendVideo;
         _peerName = peerName;
         _client = client; _callId = callId; _isCaller = isCaller;
         Title = (isCaller ? "Звоним: " : "Звонок: ") + peerName;
@@ -104,7 +106,7 @@ public partial class CallWindow : Window
             CallBrowser.CoreWebView2.PermissionRequested += (_, args) =>
             {
                 var allowed = args.PermissionKind == CoreWebView2PermissionKind.Microphone ||
-                    (_video && args.PermissionKind == CoreWebView2PermissionKind.Camera);
+                    (_sendVideo && args.PermissionKind == CoreWebView2PermissionKind.Camera);
                 args.State = allowed && args.Uri.StartsWith("https://salom-call.local/", StringComparison.Ordinal)
                     ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
             };
@@ -117,7 +119,7 @@ public partial class CallWindow : Window
             using var config = await _client.CallConfigAsync();
             if (_ended) return;
             var ice = config.RootElement.GetProperty("ice_servers").GetRawText();
-            var script = $"window.salomStart({JsonSerializer.Serialize(ice)},{(_isCaller ? "true" : "false")},{(_video ? "true" : "false")},{JsonSerializer.Serialize(_peerName)})";
+            var script = $"window.salomStart({JsonSerializer.Serialize(ice)},{(_isCaller ? "true" : "false")},{(_video ? "true" : "false")},{JsonSerializer.Serialize(_peerName)},{(_sendVideo ? "true" : "false")})";
             await CallBrowser.ExecuteScriptAsync(script);
             await _mediaReady.Task.WaitAsync(TimeSpan.FromSeconds(25));
             while (!_ended && _pendingEvents.Count > 0)
@@ -183,9 +185,21 @@ public partial class CallWindow : Window
                 {
                     "relay" => "relay", "host" or "srflx" or "prflx" => "direct", _ => "unknown",
                 };
-                System.Diagnostics.Trace.TraceInformation("SalomCall media codec={0} route={1} rtt_ms={2} video={3}x{4}@{5}",
-                    codec, route, quality.GetProperty("rtt").GetInt32(), quality.GetProperty("width").GetInt32(),
-                    quality.GetProperty("height").GetInt32(), quality.GetProperty("fps").GetDouble());
+                var limitation = quality.GetProperty("limitation").GetString() switch
+                {
+                    "bandwidth" => "bandwidth", "cpu" => "cpu", "none" => "none", "other" => "other", _ => "unknown",
+                };
+                static string Metric(JsonElement value) =>
+                    value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number.ToString() : "unknown";
+                string Frame(string key)
+                {
+                    var frame = quality.GetProperty(key);
+                    return $"{Metric(frame[0])}x{Metric(frame[1])}@{Metric(frame[2])}";
+                }
+                System.Diagnostics.Trace.TraceInformation(
+                    "SalomCall quality codec={0} route={1} rtt_ms={2} available_kbps={3} limited={4} capture={5} send={6} receive={7} lost={8} freezes={9}",
+                    codec, route, Metric(quality.GetProperty("rtt")), Metric(quality.GetProperty("availableKbps")), limitation,
+                    Frame("capture"), Frame("send"), Frame("receive"), Metric(quality.GetProperty("lost")), Metric(quality.GetProperty("freezes")));
             }
             else if (type == "hangup")
             {
@@ -251,15 +265,15 @@ public partial class CallWindow : Window
     {
         using var response = await client.CreateCallAsync(peerId, video);
         var id = response.RootElement.GetProperty("call_id").GetString()!;
-        var window = new CallWindow(client, id, peerName, true, video) { Owner = owner };
+        var window = new CallWindow(client, id, peerName, true, video, video) { Owner = owner };
         window.Show();
         return window;
     }
 
-    internal static async Task<CallWindow?> AnswerIncomingAsync(DesktopClient client, string callId, string peerName, Window owner, bool video)
+    internal static void AnswerIncoming(DesktopClient client, string callId, string peerName, Window? owner, bool video, bool sendVideo)
     {
-        var window = new CallWindow(client, callId, peerName, false, video) { Owner = owner };
+        var window = new CallWindow(client, callId, peerName, false, video, video && sendVideo);
+        if (owner != null) window.Owner = owner;
         window.Show();
-        return window;
     }
 }

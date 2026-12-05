@@ -9,6 +9,8 @@ using TextBox = System.Windows.Controls.TextBox;
 using ComboBox = System.Windows.Controls.ComboBox;
 using Color = System.Windows.Media.Color;
 using Orientation = System.Windows.Controls.Orientation;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -220,14 +222,42 @@ internal sealed class ChannelsWindow : Window
                                 await _files.SaveAsync(account, id, dialog.FileName, new Progress<int>(), default);
                         }));
                     }
-                    var selected = row.GetProperty("my_reaction").ValueKind != JsonValueKind.Null;
+                    var selected = row.GetProperty("my_reaction").GetString();
+                    var choices = data.RootElement.TryGetProperty("reaction_choices", out var allowed)
+                        ? allowed.EnumerateArray().Take(40).Select(x => x.GetString()!).ToArray()
+                        : new[] { "👍", "❤️", "🔥" };
                     var actions = new StackPanel { Orientation = Orientation.Horizontal };
-                    actions.Children.Add(Action($"♥ {Count(row, "reactions")}", async () =>
+                    var reactions = Action($"{selected ?? "Реакция"} · {Count(row, "reactions")}", () => Task.CompletedTask);
+                    reactions.Click += (_, _) =>
                     {
-                        using var reaction = await _client.ChannelAsync($"channel-posts/{id}/reaction", HttpMethod.Put,
-                            new System.Collections.Generic.Dictionary<string, string?> { ["emoji"] = selected ? null : "❤️" });
-                        await RenderAsync();
-                    }));
+                        var menu = new ContextMenu { PlacementTarget = reactions,
+                            Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+                        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 8 };
+                        foreach (var emoji in choices)
+                        {
+                            var choice = Action(emoji, async () =>
+                            {
+                                menu.IsOpen = false;
+                                using var response = await _client.ChannelAsync($"channel-posts/{id}/reaction", HttpMethod.Put,
+                                    new { emoji = selected == emoji ? null : emoji });
+                                selected = response.RootElement.GetProperty("emoji").GetString();
+                                if (!response.RootElement.TryGetProperty("reactions", out var total))
+                                {
+                                    await RenderAsync();
+                                    return;
+                                }
+                                reactions.Content = $"{selected ?? "Реакция"} · {total.GetInt32()}";
+                                reactions.BeginAnimation(OpacityProperty,
+                                    new System.Windows.Media.Animation.DoubleAnimation(.45, 1, TimeSpan.FromMilliseconds(240)));
+                            });
+                            choice.MinWidth = 39;
+                            choice.Margin = new Thickness(2);
+                            grid.Children.Add(choice);
+                        }
+                        menu.Items.Add(new MenuItem { Header = grid, StaysOpenOnClick = true, Focusable = false });
+                        menu.IsOpen = true;
+                    };
+                    actions.Children.Add(reactions);
                     actions.Children.Add(Action($"Комментарии · {Count(row, "comments")}", async () => { _post = id; await RenderAsync(); }));
                     card.Children.Add(actions);
                 }

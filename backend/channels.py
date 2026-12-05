@@ -1,6 +1,7 @@
 """Authenticated public channels. Private chat history and attachments stay separate."""
 import hashlib
 import shutil
+import threading
 import time
 
 import media
@@ -13,7 +14,12 @@ from typing import Literal
 
 PostFilter = Literal["all", "media", "files", "links"]
 Category = Literal["news", "music", "movies", "games", "other"]
-Emoji = Literal["👍", "❤️", "🔥"]
+REACTIONS = (
+    "👍", "❤️", "🔥", "😂", "😍", "👏", "🎉", "😮", "😢", "🤔",
+    "🙌", "💯", "🤩", "😎", "🥰", "🤣", "😁", "😊", "🙂", "😉",
+    "🙏", "💜", "💙", "💚", "✨", "⭐", "⚡", "🚀", "🏆", "🎵",
+    "👀", "💪", "🤝", "🫶", "🥳", "😴", "😅", "🫡", "💡", "👌",
+)
 
 
 class ChannelCreate(BaseModel):
@@ -30,7 +36,7 @@ class ChannelText(BaseModel):
 
 class Reaction(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    emoji: Emoji | None
+    emoji: str | None = Field(max_length=8)
 
 
 DDL = """
@@ -65,18 +71,49 @@ CREATE TABLE IF NOT EXISTS channel_reactions (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     emoji TEXT NOT NULL, PRIMARY KEY(post_id, profile_id)
 );
+CREATE TABLE IF NOT EXISTS channel_post_views (
+    post_id TEXT NOT NULL REFERENCES channel_posts(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    PRIMARY KEY(post_id, profile_id)
+);
+CREATE TABLE IF NOT EXISTS channel_notify_prefs (
+    channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY(channel_id, profile_id)
+);
 """
 
 
-def install_routes(app, connect, current_profile, throttle):
+def install_routes(app, connect, current_profile, throttle, push=None):
+    def fanout(channel_id, body):
+        if push is None:
+            return
+        try:
+            with connect() as db:
+                subs = [row["profile_id"] for row in db.execute(
+                    "SELECT profile_id FROM channel_subscriptions WHERE channel_id=?", (channel_id,)).fetchall()]
+                if subs:
+                    placeholders = ",".join("?" for _ in subs)
+                    disabled = {row["profile_id"] for row in db.execute(
+                        "SELECT profile_id FROM channel_notify_prefs WHERE channel_id=? AND enabled=0 AND profile_id IN ("
+                        + placeholders + ")", (channel_id, *subs)).fetchall()}
+                    subs = [profile for profile in subs if profile not in disabled]
+                title_row = db.execute("SELECT title FROM channels WHERE id=?", (channel_id,)).fetchone()
+                title = title_row["title"] if title_row else "Канал"
+            if subs:
+                threading.Thread(target=push.notify_channels, args=(subs, title, body, channel_id), daemon=True).start()
+        except Exception:
+            pass
     info = """SELECT c.id,c.owner_id,c.title,c.description,c.category,c.created,
         (SELECT COUNT(*) FROM channel_subscriptions WHERE channel_id=c.id) AS subscribers,
         CASE WHEN EXISTS(SELECT 1 FROM channel_subscriptions WHERE channel_id=c.id AND profile_id=?)
-             THEN 1 ELSE 0 END AS subscribed
+             THEN 1 ELSE 0 END AS subscribed,
+        COALESCE((SELECT enabled FROM channel_notify_prefs WHERE channel_id=c.id AND profile_id=?), 1) AS notify_enabled
         FROM channels c JOIN profiles owner ON owner.id=c.owner_id AND owner.is_active=1"""
 
     def get_info(db, actor, channel_id):
-        row = db.execute(info + " WHERE c.id=?", (actor, channel_id)).fetchone()
+        row = db.execute(info + " WHERE c.id=?", (actor, actor, channel_id)).fetchone()
         if row is None:
             raise HTTPException(404, "Канал недоступен")
         return dict(row)
@@ -98,7 +135,7 @@ def install_routes(app, connect, current_profile, throttle):
             rows = db.execute(info + """ WHERE (?=0 OR c.owner_id=?) AND (?='' OR c.category=?)
                 AND c.title_key LIKE ? ESCAPE '!'
                 ORDER BY subscribers DESC,c.created DESC,c.id DESC LIMIT 31 OFFSET ?""",
-                (actor, int(mine), actor, category or "", category or "", f"%{query}%", offset)).fetchall()
+                (actor, actor, int(mine), actor, category or "", category or "", f"%{query}%", offset)).fetchall()
         return {"channels": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
 
     @app.post("/channels", status_code=201)
@@ -130,6 +167,20 @@ def install_routes(app, connect, current_profile, throttle):
                 db.execute("DELETE FROM channel_subscriptions WHERE channel_id=? AND profile_id=?", (channel, actor))
             return get_info(db, actor, channel)
 
+    @app.put("/channels/{channel_id}/notify")
+    def set_notify(channel_id: UUID, enabled: bool, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-notify:" + actor, limit=60)
+        channel = str(channel_id)
+        with connect() as db:
+            info = get_info(db, actor, channel)
+            if not info["subscribed"]:
+                raise HTTPException(403, "Подпишись на канал, чтобы управлять уведомлениями")
+            db.execute("""INSERT INTO channel_notify_prefs(channel_id,profile_id,enabled) VALUES(?,?,?)
+                ON CONFLICT(channel_id,profile_id) DO UPDATE SET enabled=excluded.enabled""",
+                (channel, actor, 1 if enabled else 0))
+            return get_info(db, actor, channel)
+
     @app.get("/channels/{channel_id}/posts")
     def posts(channel_id: UUID, offset: int = Query(default=0, ge=0, le=10000), kind: PostFilter = "all",
               authorization: str | None = Header(default=None)):
@@ -145,10 +196,27 @@ def install_routes(app, connect, current_profile, throttle):
             rows = db.execute("""SELECT p.id,p.body,p.created,f.name AS file_name,f.mime AS file_mime,f.size AS file_size,
                 (SELECT count(*) FROM channel_comments WHERE post_id=p.id) AS comments,
                 (SELECT count(*) FROM channel_reactions WHERE post_id=p.id) AS reactions,
+                (SELECT count(*) FROM channel_post_views WHERE post_id=p.id) +
+                  CASE WHEN NOT EXISTS(SELECT 1 FROM channel_post_views WHERE post_id=p.id AND profile_id=?)
+                       THEN 1 ELSE 0 END AS views,
                 (SELECT emoji FROM channel_reactions WHERE post_id=p.id AND profile_id=?) AS my_reaction
                 FROM channel_posts p LEFT JOIN channel_files f ON f.post_id=p.id WHERE p.channel_id=? AND """ + filters[kind] + " ORDER BY p.created DESC,p.id DESC LIMIT 31 OFFSET ?",
-                (actor, str(channel_id), *patterns, offset)).fetchall()
-            return {"posts": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
+                (actor, actor, str(channel_id), *patterns, offset)).fetchall()
+            posts = [dict(row) for row in rows[:30]]
+            if posts:
+                ids = [p["id"] for p in posts]
+                placeholders = ",".join("?" for _ in ids)
+                counts = {post_id: {} for post_id in ids}
+                for row in db.execute(f"""SELECT post_id,emoji,count(*) AS total FROM channel_reactions
+                    WHERE post_id IN ({placeholders}) GROUP BY post_id,emoji""", ids):
+                    counts[row["post_id"]][row["emoji"]] = row["total"]
+                for post in posts:
+                    post["reaction_counts"] = counts[post["id"]]
+                db.execute(f"""INSERT INTO channel_post_views(post_id,profile_id)
+                    SELECT v.id, ? FROM channel_posts v WHERE v.id IN ({placeholders})
+                    AND NOT EXISTS(SELECT 1 FROM channel_post_views w WHERE w.post_id=v.id AND w.profile_id=?)""",
+                    (actor, *ids, actor))
+            return {"posts": posts, "has_more": len(rows) > 30, "reaction_choices": REACTIONS}
 
     @app.post("/channels/{channel_id}/posts", status_code=201)
     def publish(channel_id: UUID, body: ChannelText, authorization: str | None = Header(default=None)):
@@ -160,6 +228,7 @@ def install_routes(app, connect, current_profile, throttle):
                 raise HTTPException(403, "Публиковать может владелец канала")
             post_id = str(uuid4())
             db.execute("INSERT INTO channel_posts VALUES(?,?,?,?)", (post_id, str(channel_id), body.text, time.time()))
+        fanout(str(channel_id), body.text)
         return {"id": post_id}
 
     @app.post("/channels/{channel_id}/media-posts/{post_id}", status_code=201)
@@ -222,6 +291,7 @@ def install_routes(app, connect, current_profile, throttle):
                 db.execute("INSERT INTO channel_files VALUES(?,?,?,?,?)", (post, title, mime, size, digest.hexdigest()))
                 temporary.replace(stored)
                 moved = True
+                fanout(channel, text or "Новая публикация с вложением")
         except BaseException:
             if moved:
                 stored.unlink(missing_ok=True)
@@ -248,6 +318,8 @@ def install_routes(app, connect, current_profile, throttle):
     def react(post_id: UUID, body: Reaction, authorization: str | None = Header(default=None)):
         actor = current_profile(authorization)["id"]
         throttle("channel-reaction:" + actor, limit=60)
+        if body.emoji is not None and body.emoji not in REACTIONS:
+            raise HTTPException(422, "Реакция недоступна")
         with connect() as db:
             check_post(db, str(post_id))
             if body.emoji is None:
@@ -255,7 +327,10 @@ def install_routes(app, connect, current_profile, throttle):
             else:
                 db.execute("""INSERT INTO channel_reactions VALUES(?,?,?) ON CONFLICT(post_id,profile_id)
                     DO UPDATE SET emoji=excluded.emoji""", (str(post_id), actor, body.emoji))
-        return {"emoji": body.emoji}
+            counts = {row["emoji"]: row["total"] for row in db.execute(
+                "SELECT emoji,count(*) AS total FROM channel_reactions WHERE post_id=? GROUP BY emoji",
+                (str(post_id),))}
+        return {"emoji": body.emoji, "reaction_counts": counts, "reactions": sum(counts.values())}
 
     @app.get("/channel-posts/{post_id}/comments")
     def comments(post_id: UUID, offset: int = Query(default=0, ge=0, le=10000),

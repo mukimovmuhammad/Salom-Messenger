@@ -8,6 +8,7 @@ import android.media.MediaPlayer
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -19,12 +20,13 @@ internal class ChatAudioPlayer(context: Context, private val media: MediaFiles) 
     private val manager = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private var player: MediaPlayer? = null
-    private var generation = 0
+    @Volatile private var generation = 0
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change -> if (change < 0) pause() }
     private var focusRequest: AudioFocusRequest? = null
     var activeId by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
     var loading by mutableStateOf(false); private set
+    var downloadProgress by mutableFloatStateOf(0f); private set
     var positionMs by mutableLongStateOf(0); private set
     var durationMs by mutableLongStateOf(0); private set
     var error by mutableStateOf<String?>(null); private set
@@ -50,10 +52,14 @@ internal class ChatAudioPlayer(context: Context, private val media: MediaFiles) 
             if (playing) pause() else if (focus()) { runCatching { player?.start() }.onSuccess { playing = true }.onFailure { error = "Не удалось воспроизвести" } }
             return
         }
+        if (activeId == attachment.id && loading) return
         stop(); val ticket = generation
+        downloadProgress = 0f
         activeId = attachment.id; durationMs = attachment.durationMs; loading = true
         try {
-            val file = media.file(attachment)
+            val file = media.file(attachment) {
+                if (ticket == generation) downloadProgress = it
+            }
             if (ticket != generation) return
             val instance = MediaPlayer(); player = instance
             instance.setAudioAttributes(attributes)

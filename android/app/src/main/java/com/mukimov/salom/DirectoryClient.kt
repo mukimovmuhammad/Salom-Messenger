@@ -28,10 +28,34 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 internal class DirectoryException(message: String, val status: Int = 0) : Exception(message)
-internal data class ConversationPreview(val account: SalomAccount, val lastText: String, val unreadCount: Int = 0)
+internal data class ConversationPreview(val account: SalomAccount, val lastText: String, val unreadCount: Int = 0, val lastMessageAt: Long = 0)
 internal data class MessageEvent(val id: Long, val messageId: Long, val kind: String, val message: Message? = null)
 internal data class MessageBatch(val messages: List<Message>, val receipts: Map<Long, String>, val events: List<MessageEvent>, val hasMore: Boolean, val clearedThrough: Long)
-internal data class RealtimeEvent(val type: String, val connected: Boolean = false, val online: Boolean? = null, val typing: Boolean? = null, val callId: String? = null, val peerId: String? = null, val callerName: String? = null, val state: String? = null, val signalKind: String? = null, val signalPayload: JSONObject? = null, val video: Boolean = false, val message: Message? = null)
+internal data class RealtimeEvent(val type: String, val connected: Boolean = false, val online: Boolean? = null, val typing: Boolean? = null, val callId: String? = null, val peerId: String? = null, val callerName: String? = null, val state: String? = null, val signalKind: String? = null, val signalPayload: JSONObject? = null, val video: Boolean = false, val message: Message? = null, val groupId: String? = null, val groupKind: String? = null)
+
+internal data class GroupSummary(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val members: Int = 1,
+    val myRole: String? = null,
+)
+
+internal data class GroupMessage(
+    val id: Long,
+    val groupId: String,
+    val senderId: String,
+    val senderName: String,
+    val text: String,
+    val created: Double,
+    val mine: Boolean,
+    val reactionCounts: Map<String, Int> = emptyMap(),
+    val myReaction: String? = null,
+    val replyToId: Long? = null,
+    val replyText: String? = null,
+    val attachmentName: String? = null,
+    val attachmentMime: String? = null,
+)
 
 /** Private installation/session credential for the Salom API. Google sign-in uses AuthClient. */
 internal class DirectoryClient(context: Context) {
@@ -158,6 +182,135 @@ internal class DirectoryClient(context: Context) {
         (0 until array.length()).map { account(array.getJSONObject(it)) }
     }
 
+    suspend fun searchMessages(query: String, offset: Int = 0): List<Message> = withContext(Dispatchers.IO) {
+        syncLocal()
+        val array = request("search/messages?q=" + URLEncoder.encode(query.trim(), "UTF-8") + "&offset=$offset").getJSONArray("messages")
+        (0 until array.length()).map { message(array.getJSONObject(it)) }
+    }
+
+    private fun groupSummary(json: JSONObject) = GroupSummary(
+        json.getString("id"), json.getString("title"), json.optString("description"),
+        json.optInt("members", 1), json.optString("my_role").takeIf { it.isNotBlank() } ?: json.optString("role"),
+    )
+
+    private fun groupMessage(json: JSONObject): GroupMessage {
+        val id = json.getLong("id")
+        val counts = json.optJSONObject("reaction_counts")?.let { obj ->
+            obj.keys().asSequence().associateWith { obj.optInt(it) }
+        } ?: emptyMap()
+        val reply = json.optJSONObject("reply_to")
+        val attachment = json.optJSONObject("attachment")
+        return GroupMessage(
+            id = id,
+            groupId = json.getString("group_id"),
+            senderId = json.getString("sender_id"),
+            senderName = json.optString("sender_name"),
+            text = json.optString("text"),
+            created = json.getDouble("created"),
+            mine = json.getString("sender_id") == ownId,
+            reactionCounts = counts,
+            myReaction = json.optString("my_reaction").takeIf { it.isNotBlank() && it != "null" },
+            replyToId = reply?.optLong("id")?.takeIf { it > 0 },
+            replyText = reply?.optString("text"),
+            attachmentName = attachment?.optString("name"),
+            attachmentMime = attachment?.optString("mime"),
+        )
+    }
+
+    suspend fun groups(): List<GroupSummary> = withContext(Dispatchers.IO) {
+        syncLocal()
+        val array = request("groups").getJSONArray("groups")
+        (0 until array.length()).map { groupSummary(array.getJSONObject(it)) }
+    }
+
+    suspend fun createGroup(title: String, description: String = ""): GroupSummary = withContext(Dispatchers.IO) {
+        syncLocal()
+        groupSummary(request("groups", JSONObject().put("title", title).put("description", description), "POST"))
+    }
+
+    suspend fun group(id: String): GroupSummary = withContext(Dispatchers.IO) {
+        syncLocal()
+        groupSummary(request("groups/$id"))
+    }
+
+    suspend fun updateGroup(id: String, title: String? = null, description: String? = null): GroupSummary = withContext(Dispatchers.IO) {
+        syncLocal()
+        val body = JSONObject()
+        title?.let { body.put("title", it) }
+        description?.let { body.put("description", it) }
+        groupSummary(request("groups/$id", body))
+    }
+
+    suspend fun addGroupMember(groupId: String, profileId: String? = null, username: String? = null): GroupSummary = withContext(Dispatchers.IO) {
+        syncLocal()
+        val body = JSONObject()
+        profileId?.let { body.put("profile_id", it) }
+        username?.let { body.put("username", it) }
+        groupSummary(request("groups/$groupId/members", body, "POST"))
+    }
+
+    suspend fun removeGroupMember(groupId: String, profileId: String): JSONObject = withContext(Dispatchers.IO) {
+        syncLocal(); request("groups/$groupId/members/$profileId", method = "DELETE")
+    }
+
+    suspend fun setGroupRole(groupId: String, profileId: String, role: String): GroupSummary = withContext(Dispatchers.IO) {
+        syncLocal()
+        groupSummary(request("groups/$groupId/members/$profileId/role", JSONObject().put("role", role)))
+    }
+
+    suspend fun transferGroupOwner(groupId: String, profileId: String): GroupSummary = withContext(Dispatchers.IO) {
+        syncLocal()
+        groupSummary(request("groups/$groupId/owner", JSONObject().put("profile_id", profileId)))
+    }
+
+    suspend fun groupMessages(groupId: String, after: Long = 0, limit: Int = 100): Pair<List<GroupMessage>, Boolean> = withContext(Dispatchers.IO) {
+        syncLocal()
+        val json = request("groups/$groupId/messages?after=$after&limit=$limit")
+        val array = json.getJSONArray("messages")
+        (0 until array.length()).map { groupMessage(array.getJSONObject(it)) } to json.optBoolean("has_more")
+    }
+
+    suspend fun sendGroupMessage(groupId: String, text: String, clientId: String, replyToId: Long? = null): GroupMessage = withContext(Dispatchers.IO) {
+        syncLocal()
+        val body = JSONObject().put("text", text).put("client_id", clientId)
+        replyToId?.let { body.put("reply_to_id", it) }
+        groupMessage(request("groups/$groupId/messages", body, "POST"))
+    }
+
+    suspend fun editGroupMessage(groupId: String, messageId: Long, text: String): GroupMessage = withContext(Dispatchers.IO) {
+        syncLocal()
+        groupMessage(request("groups/$groupId/messages/$messageId", JSONObject().put("text", text)))
+    }
+
+    suspend fun deleteGroupMessage(groupId: String, messageId: Long, scope: String = "me"): JSONObject = withContext(Dispatchers.IO) {
+        syncLocal(); request("groups/$groupId/messages/$messageId?scope=$scope", method = "DELETE")
+    }
+
+    suspend fun reactGroupMessage(groupId: String, messageId: Long, emoji: String?): JSONObject = withContext(Dispatchers.IO) {
+        syncLocal()
+        val body = JSONObject()
+        if (emoji == null) body.put("emoji", JSONObject.NULL) else body.put("emoji", emoji)
+        request("groups/$groupId/messages/$messageId/reaction", body)
+    }
+
+    suspend fun pinGroup(groupId: String, messageId: Long): JSONObject = withContext(Dispatchers.IO) {
+        syncLocal(); request("groups/$groupId/pin", JSONObject().put("message_id", messageId))
+    }
+
+    suspend fun unpinGroup(groupId: String): JSONObject = withContext(Dispatchers.IO) {
+        syncLocal(); request("groups/$groupId/pin", method = "DELETE")
+    }
+
+    suspend fun groupPin(groupId: String): GroupMessage? = withContext(Dispatchers.IO) {
+        syncLocal()
+        val obj = request("groups/$groupId/pin").optJSONObject("pinned") ?: return@withContext null
+        groupMessage(obj)
+    }
+
+    suspend fun markGroupRead(groupId: String, messageId: Long): JSONObject = withContext(Dispatchers.IO) {
+        syncLocal(); request("groups/$groupId/read", JSONObject().put("message_id", messageId))
+    }
+
     private fun account(json: JSONObject) = SalomAccount(json.getString("id"), json.getString("name"),
         json.optString("username"), "", json.optBoolean("is_active"), json.optString("avatar_url"),
         about = json.opt("about") as? String, joinedAt = json.optLong("joined_at").takeIf { it > 0 })
@@ -226,13 +379,15 @@ internal class DirectoryClient(context: Context) {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val data = runCatching { JSONObject(text) }.getOrNull() ?: return
                 val type = data.optString("type")
-                if (type in setOf("message", "typing", "presence", "sync", "ready", "subscribed", "call_invite", "call_state", "call_signal")) trySend(RealtimeEvent(
+                if (type in setOf("message", "typing", "presence", "sync", "ready", "subscribed", "call_invite", "call_state", "call_signal", "group_event")) trySend(RealtimeEvent(
                     type, connected = type == "subscribed", online = data.optBoolean("online").takeIf { data.has("online") },
                     typing = data.optBoolean("typing").takeIf { data.has("typing") }, callId = data.optString("call_id").takeIf { it.isNotBlank() },
                     peerId = data.optString("peer_id").takeIf { it.isNotBlank() }, callerName = data.optString("caller_name").takeIf { it.isNotBlank() },
                     state = data.optString("state").takeIf { it.isNotBlank() }, signalKind = data.optString("kind").takeIf { it.isNotBlank() },
                     signalPayload = data.optJSONObject("payload"), video = data.optString("mode") == "video",
-                    message = if (type == "message") data.optJSONObject("message")?.let { runCatching { message(it) }.getOrNull() } else null))
+                    message = if (type == "message") data.optJSONObject("message")?.let { runCatching { message(it) }.getOrNull() } else null,
+                    groupId = data.optString("group_id").takeIf { it.isNotBlank() },
+                    groupKind = data.optString("kind").takeIf { it.isNotBlank() }))
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { if (activeRealtime === webSocket) activeRealtime = null; trySend(RealtimeEvent("closed", connected = false)); close() }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { if (activeRealtime === webSocket) activeRealtime = null; trySend(RealtimeEvent("disconnected", connected = false)); close() }
@@ -258,7 +413,7 @@ internal class DirectoryClient(context: Context) {
     suspend fun conversations(): List<ConversationPreview> = withContext(Dispatchers.IO) {
         syncLocal()
         val array = request("conversations").getJSONArray("conversations")
-        (0 until array.length()).map { val item = array.getJSONObject(it); ConversationPreview(account(item.getJSONObject("profile")), item.getString("last_text"), item.optInt("unread_count").coerceAtLeast(0)) }
+        (0 until array.length()).map { val item = array.getJSONObject(it); ConversationPreview(account(item.getJSONObject("profile")), item.getString("last_text"), item.optInt("unread_count").coerceAtLeast(0), item.optDouble("last_message_at", 0.0).toLong()) }
     }
 
     suspend fun registerPush(pushToken: String, enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -417,9 +572,11 @@ internal class DirectoryClient(context: Context) {
         val reactions = json.optJSONObject("reactions")
         val senderReaction = reactions?.opt("sender") as? String
         val recipientReaction = reactions?.opt("recipient") as? String
+        val peerId = if (mine) json.optString("recipient_id") else json.optString("sender_id")
         return Message(json.getString("text"), mine, time, json.getLong("id"), json.optJSONObject("attachment")?.let {
             Attachment.from(it).copy(extraPhotos = Attachment.parsePhotos(json.optJSONArray("album")).drop(1))
         }, json.optString("receipt", "sent"), quote?.optLong("id")?.takeIf { it > 0 }, quoteSender?.let { if (it == ownId) "Вы" else "Собеседник" }, quote?.optString("text"), json.optDouble("edited_at",0.0)>0, json.optString("location_id").takeIf { it.isNotBlank() && it!="null" }, json.optString("client_id").takeIf { it.isNotBlank() && it != "null" },
-            myReaction = if (mine) senderReaction else recipientReaction, peerReaction = if (mine) recipientReaction else senderReaction)
+            myReaction = if (mine) senderReaction else recipientReaction, peerReaction = if (mine) recipientReaction else senderReaction,
+            peerId = peerId.takeIf { it.isNotBlank() })
     }
 }

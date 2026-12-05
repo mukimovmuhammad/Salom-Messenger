@@ -8,7 +8,6 @@ internal sealed class DesktopPreferences
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SALOM", "desktop-preferences.json");
 
-    public bool CloseToTray { get; set; }
     public bool IncomingRingtone { get; set; } = true;
     public bool PrivateNotificationPreview { get; set; }
     public int Microphone { get; set; } = -1;

@@ -5,7 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -29,7 +29,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color: Color) {
+internal fun MediaDownloadProgress(progress: Float, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            when {
+                progress >= 1f -> "Открываю…"
+                progress > 0f -> "Загрузка · ${(progress * 100).toInt()}%"
+                else -> "Загрузка…"
+            },
+            color = color, fontSize = 11.sp, lineHeight = 14.sp
+        )
+        if (progress > 0f) LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(3.dp), color = color)
+        else LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = color)
+    }
+}
+
+@Composable
+internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color: Color, onLongPress: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val active = player.activeId == attachment.id
     val loading = active && player.loading
@@ -41,7 +58,8 @@ internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color:
     Column(Modifier.width(232.dp).padding(vertical = 3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = .12f))
-                .clickable(role = Role.Button) { scope.launch { player.toggle(attachment) } }
+                .combinedClickable(role = Role.Button, onLongClick = onLongPress,
+                    onLongClickLabel = "Действия с сообщением") { scope.launch { player.toggle(attachment) } }
                 .semantics { contentDescription = if (loading) "Загрузка аудио" else if (playing) "Пауза голосового" else "Воспроизвести аудио" }, contentAlignment = Alignment.Center) {
                 if (loading) CircularProgressIndicator(Modifier.size(21.dp), color = color, strokeWidth = 2.dp)
                 else ChatGlyph(if (playing) "pause" else "play", color)
@@ -53,6 +71,7 @@ internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color:
                 Text(if (position > 0) "${audioTime(position)} / ${audioTime(duration)}" else if (duration > 0) audioTime(duration) else "Аудио · ${((attachment.size + 1023)/1024)} КБ", fontSize = 10.sp, lineHeight = 13.sp, color = color.copy(alpha = .65f))
             }
         }
+        if (loading) MediaDownloadProgress(player.downloadProgress, color, Modifier.fillMaxWidth().padding(top = 4.dp))
         if (active) player.error?.let { Text(it, fontSize = 10.sp, lineHeight = 13.sp, color = color, modifier = Modifier.padding(top = 4.dp)) }
     }
 }

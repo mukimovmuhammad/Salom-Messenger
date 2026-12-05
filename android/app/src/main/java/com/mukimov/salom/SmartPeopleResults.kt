@@ -72,7 +72,7 @@ internal fun SmartPeopleResults(context: Context, query: String, accounts: List<
 @Composable private fun SectionLabel(text: String) { Text(text, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)) }
 @Composable private fun SearchRow(name: String, subtitle: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFFFE9A6)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color(0xFF25241F), fontSize = 18.sp) }
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE9DDFF)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color(0xFF25241F), fontSize = 18.sp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) { Text(name, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp)) }
     }
