@@ -125,6 +125,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     var showPeerProfile by remember(person.id) { mutableStateOf(false) }
     var previewAttachment by remember(person.id) { mutableStateOf<Attachment?>(null) }
     var reactionsPending by remember(person.id) { mutableStateOf(emptySet<Long>()) }
+    var pendingReactions by remember(person.id) { mutableStateOf(mapOf<Long, String?>()) }
     var composerFocused by remember(person.id) { mutableStateOf(false) }
     var attachmentsMenu by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableFloatStateOf(0f) }
@@ -177,17 +178,22 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         if (id in reactionsPending) return
         val reaction = emoji.takeUnless { it == message.myReaction }
         reactionsPending = reactionsPending + id
+        pendingReactions = pendingReactions + (id to reaction)
         scope.launch {
             try {
                 directory.setReaction(id, reaction)
                 messages = messages.map { if (it.remoteId == id) it.copy(myReaction = reaction) else it }
                 syncRequests.trySend(Unit)
+                pendingReactions = pendingReactions - id
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: DirectoryException) {
-                sendError = if (failure.status == 404 && failure.message == "Not Found")
-                    "Реакции появятся после обновления сервера." else failure.message
+                if (failure.status == 404 && failure.message == "Not Found") {
+                    pendingReactions = pendingReactions - id
+                    sendError = "Реакции появятся после обновления сервера."
+                } else sendError = failure.message
             } catch (_: Exception) {
-                sendError = "Не удалось изменить реакцию. Попробуй ещё раз."
+                // Оставляем в очереди повтора; повторим, когда связь восстановится.
+                sendError = "Не удалось изменить реакцию. Повторим при восстановлении связи."
             } finally { reactionsPending = reactionsPending - id }
         }
     }
@@ -897,6 +903,19 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             while (isActive) {
                 try { peerOnline = directory.peerOnline(person.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { peerOnline = false }
                 delay(5_000)
+            }
+        }
+    }
+    LaunchedEffect(person.id, realtimeConnected, pendingReactions) {
+        if (!saved && realtimeConnected && pendingReactions.isNotEmpty()) {
+            delay(600)
+            pendingReactions.toList().forEach { (id, reaction) ->
+                runCatching { directory.setReaction(id, reaction) }
+                    .onSuccess {
+                        messages = messages.map { if (it.remoteId == id) it.copy(myReaction = reaction) else it }
+                        pendingReactions = pendingReactions - id
+                        syncRequests.trySend(Unit)
+                    }
             }
         }
     }
