@@ -12,6 +12,8 @@ public partial class PhotoWindow : Window
     private readonly string _scope;
     private readonly ChatMessage _message;
     private readonly CancellationTokenSource _lifetime = new();
+    private BitmapSource? _loadedImage;
+    private bool _copying;
     private double _zoom = 1;
 
     internal PhotoWindow(PhotoCache cache, string scope, ChatMessage message, BitmapSource thumbnail)
@@ -36,6 +38,7 @@ public partial class PhotoWindow : Window
                 new Progress<int>(), _lifetime.Token);
             if (_lifetime.IsCancellationRequested) return;
             Picture.Source = image;
+            _loadedImage = image;
             Status.Text = "";
             UpdateSize();
         }
@@ -65,6 +68,31 @@ public partial class PhotoWindow : Window
     private void Viewer_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Escape) Close();
+    }
+
+    private void Copy_CanExecute(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = !_copying && Picture?.Source is BitmapSource;
+        e.Handled = true;
+    }
+
+    private async void Copy_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (_copying || _message.AttachmentId is not { } id) return;
+        _copying = true;
+        CommandManager.InvalidateRequerySuggested();
+        try
+        {
+            var bitmap = _loadedImage ?? await _cache.LoadAsync(_scope, id, PhotoCache.ViewerEdge,
+                new Progress<int>(), _lifetime.Token);
+            if (_lifetime.IsCancellationRequested) return;
+            System.Windows.Clipboard.SetImage(bitmap);
+            Status.Text = "Фото скопировано";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (System.Runtime.InteropServices.ExternalException) { Status.Text = "Буфер обмена занят. Попробуй ещё раз."; }
+        catch (Exception) { Status.Text = "Не удалось скопировать фото. Попробуй ещё раз."; }
+        finally { _copying = false; CommandManager.InvalidateRequerySuggested(); }
     }
 
     private async void Save_Click(object sender, RoutedEventArgs e)

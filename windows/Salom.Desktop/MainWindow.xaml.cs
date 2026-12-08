@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -66,6 +67,8 @@ public partial class MainWindow : Window
     private string? _notificationPeer;
     private Guid? _pendingNotificationPeer;
     private CancellationTokenSource? _realtimeCancellation;
+    private string? _typingPeer;
+    private long _lastTypingEdit;
     private CancellationTokenSource? _transfer;
     private bool _drainingOutbox;
     private readonly HashSet<Guid> _failedOutgoing = new();
@@ -86,6 +89,8 @@ public partial class MainWindow : Window
         Photos = new PhotoCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SALOM", "PhotoCache"), _client.DownloadPhotoAsync);
         InitializeComponent();
+        SidebarToggle.IsChecked = _preferences.SidebarExpanded;
+        UpdateSidebarToggleLabel();
         System.Windows.DataObject.AddPastingHandler(MessageBox, MessageBox_Pasting);
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Paste, PasteClipboardPhoto, CanPasteClipboardPhoto));
         WindowAppearance.UseDarkCaption(this);
@@ -132,6 +137,12 @@ public partial class MainWindow : Window
             else _chatListClock.Stop();
         };
         MessagesList.ItemsSource = _messages;
+        MessageBox.TextChanged += (_, _) =>
+        {
+            _typingPeer = IsVisible && MessageBox.IsKeyboardFocused && !string.IsNullOrWhiteSpace(MessageBox.Text)
+                ? _activeChat?.Id : null;
+            _lastTypingEdit = Environment.TickCount64;
+        };
         Loaded += Window_Loaded;
         Activated += (_, _) => { if (_client.HasSession) _ = SyncSelectedChatAsync(false); };
         Deactivated += async (_, _) => await FinishRecordingAsync(cancel: true);
@@ -209,6 +220,7 @@ public partial class MainWindow : Window
         _realtimeCancellation?.Dispose();
         _realtimeCancellation = new CancellationTokenSource();
         _ = RealtimeLoopAsync(_realtimeCancellation.Token);
+        _ = SendTypingAsync(_realtimeCancellation.Token);
         _ = RetryOutboxAsync(_realtimeCancellation.Token);
         if (_pendingNotificationPeer is { } peer)
         {
@@ -251,13 +263,32 @@ public partial class MainWindow : Window
         catch (Exception error) { ShowToast("Не удалось загрузить список чатов: " + error.Message); }
     }
 
-    private async void Search_Click(object sender, RoutedEventArgs e) => await SearchPeopleAsync();
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _preferences.SidebarExpanded = SidebarToggle.IsChecked == true;
+        UpdateSidebarToggleLabel();
+        if (!_preferences.TrySave()) ShowToast("Не удалось сохранить вид боковой панели");
+    }
+
+    private void UpdateSidebarToggleLabel()
+    {
+        var label = SidebarToggle.IsChecked == true ? "Свернуть боковую панель" : "Развернуть боковую панель";
+        SidebarToggle.ToolTip = label;
+        System.Windows.Automation.AutomationProperties.SetName(SidebarToggle, label);
+    }
+
+    private async void Search_Click(object sender, RoutedEventArgs e)
+    {
+        if (_searchPlaceholder || string.IsNullOrWhiteSpace(SearchBox.Text)) SearchBox.Focus();
+        else await SearchPeopleAsync();
+    }
     private async void Search_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; await SearchPeopleAsync(); } }
 
     private async Task SearchPeopleAsync()
     {
         var query = SearchBox.Text.Trim().TrimStart('@');
-        if (_searchPlaceholder || query.Length < 1) { ShowToast("Введи имя или начало @username"); return; }
+        if (!SearchButton.IsEnabled) return;
+        if (_searchPlaceholder || query.Length < 1) { SearchBox.Focus(); return; }
         SearchButton.IsEnabled = false;
         try
         {
@@ -315,6 +346,7 @@ public partial class MainWindow : Window
         _editingMessage = null;
         SetReply(null);
         _peerOnline = false;
+        _typingPeer = null;
         _activeChat = chat; PeerName.Text = chat.Name; PeerUsername.Text = string.IsNullOrWhiteSpace(chat.Username) ? "" : "@" + chat.Username;
         _messages.Clear(); foreach (var message in _store.Load(scope, chat.Id)) _messages.Add(message);
         foreach (var item in _store.Outbox(scope, chat.Id)) ShowOutgoing(item, "В очереди");
@@ -329,10 +361,11 @@ public partial class MainWindow : Window
         {
             try
             {
-                using var socket = await _client.ConnectRealtimeAsync("*", cancellationToken);
-                await Dispatcher.InvokeAsync(() => SetConnection("●  онлайн", true));
-                await LoadConversationsAsync();
-                await SyncSelectedChatAsync(false);
+                using var connect = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                connect.CancelAfter(TimeSpan.FromSeconds(15));
+                using var socket = await _client.ConnectRealtimeAsync("*", connect.Token);
+                SetConnection("●  онлайн", true);
+                _ = RecoverRealtimeAsync();
                 using var pingCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 var pingTask = SendRealtimePingsAsync(socket, pingCancellation.Token);
                 retryDelay = TimeSpan.FromSeconds(1);
@@ -340,9 +373,11 @@ public partial class MainWindow : Window
                 {
                     while (!cancellationToken.IsCancellationRequested && socket.State == WebSocketState.Open)
                     {
-                        using var eventDocument = await _client.ReceiveRealtimeEventAsync(socket, cancellationToken);
+                        using var receive = CancellationTokenSource.CreateLinkedTokenSource(pingCancellation.Token);
+                        receive.CancelAfter(TimeSpan.FromSeconds(55));
+                        using var eventDocument = await _client.ReceiveRealtimeEventAsync(socket, receive.Token);
                         if (eventDocument is null) break;
-                        await Dispatcher.InvokeAsync(() => HandleRealtimeEvent(eventDocument.RootElement));
+                        HandleRealtimeEvent(eventDocument.RootElement);
                     }
                 }
                 finally
@@ -350,6 +385,7 @@ public partial class MainWindow : Window
                     pingCancellation.Cancel();
                     try { await pingTask; } catch (OperationCanceledException) { }
                 }
+                throw new WebSocketException("Realtime connection closed.");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
             catch
@@ -361,6 +397,53 @@ public partial class MainWindow : Window
                 retryDelay = TimeSpan.FromSeconds(Math.Min(30, retryDelay.TotalSeconds * 2));
             }
         }
+    }
+
+    private async Task RecoverRealtimeAsync()
+    {
+        await LoadConversationsAsync();
+        await SyncSelectedChatAsync(false);
+    }
+
+    private async Task SendTypingAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(350));
+        string? announced = null;
+        long lastSent = 0;
+        long retryAfter = 0;
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken))
+            {
+                var now = Environment.TickCount64;
+                if (now < retryAfter) continue;
+                var peer = IsVisible && now - _lastTypingEdit < 3500 ? _typingPeer : null;
+                if (announced == peer && (peer == null || now - lastSent < 2000)) continue;
+                try
+                {
+                    using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    request.CancelAfter(TimeSpan.FromSeconds(2));
+                    if (announced != null && announced != peer)
+                    {
+                        var previous = announced;
+                        announced = null;
+                        await _client.SetTypingAsync(previous, false, request.Token);
+                    }
+                    if (peer != null && peer == _typingPeer && IsVisible &&
+                        Environment.TickCount64 - _lastTypingEdit < 3500)
+                    {
+                        await _client.SetTypingAsync(peer, true, request.Token);
+                        announced = peer;
+                        lastSent = now;
+                    }
+                }
+                catch (Exception error) when (error is HttpRequestException or OperationCanceledException or InvalidOperationException or JsonException)
+                {
+                    retryAfter = Environment.TickCount64 + 2000;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
     private async Task SendRealtimePingsAsync(ClientWebSocket socket, CancellationToken cancellationToken)
@@ -457,7 +540,7 @@ public partial class MainWindow : Window
             if (remaining <= 0) return;
             var prompt = new IncomingCallPrompt(callerName, video, TimeSpan.FromSeconds(remaining), _preferences.IncomingRingtone);
             _incomingPrompt = prompt;
-            var accepted = prompt.ShowDialog() == true;
+            var accepted = await prompt.ShowAsync();
             _incomingPrompt = null;
             if (accepted)
             {
@@ -604,6 +687,7 @@ public partial class MainWindow : Window
     private async Task SendMessageAsync()
     {
         if (_activeChat is not { } chat || PhotoCacheScope is not { } scope) { ShowToast("Сначала выбери чат"); return; }
+        _typingPeer = null;
         var text = MessageBox.Text.Trim();
         if (_clipboardPhotos.Count > 0)
         {
@@ -1273,6 +1357,7 @@ public partial class MainWindow : Window
         if (!e.Cancel && !_exitRequested && _client.HasSession && System.Windows.Application.Current is App { IsSessionEnding: false })
         {
             e.Cancel = true;
+            _typingPeer = null;
             _trayIcon.Visible = false;
             Hide();
         }

@@ -68,18 +68,18 @@ private val postFilters = linkedMapOf("all" to "Публикации", "media" t
 
 private fun categoryBrush(category: String): Brush {
     val from = when (category) {
-        "news" -> 0xFF7C4DFF
-        "music" -> 0xFFFF6E9C
-        "movies" -> 0xFF00B4D8
-        "games" -> 0xFF32CD75
-        else -> 0xFF8B5CF6
+        "news" -> 0xFF555555
+        "music" -> 0xFF656565
+        "movies" -> 0xFF707070
+        "games" -> 0xFF5B5B5B
+        else -> 0xFF606060
     }
     val to = when (category) {
-        "news" -> 0xFF3D1F8E
-        "music" -> 0xFF701F4E
-        "movies" -> 0xFF004E66
-        "games" -> 0xFF146334
-        else -> 0xFF4C1D95
+        "news" -> 0xFF292929
+        "music" -> 0xFF282828
+        "movies" -> 0xFF343434
+        "games" -> 0xFF2B2B2B
+        else -> 0xFF303030
     }
     return Brush.verticalGradient(listOf(Color(from), Color(to)))
 }
@@ -93,7 +93,7 @@ private fun JSONObject.rows(key: String): List<JSONObject> {
 }
 
 @Composable
-internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyMine: Boolean, visible: Boolean, home: Boolean, onChats: () -> Unit, onExit: () -> Unit) {
+internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyMine: Boolean, visible: Boolean, onExit: () -> Unit) {
     var mine by rememberSaveable { mutableStateOf(initiallyMine) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
@@ -194,7 +194,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                 ChatGlyph("back", MaterialTheme.colorScheme.onSurface)
             }
             Text(if (creating) "Создать канал" else if (discussion != null) "Комментарии"
-                else if (active != null) "Канал" else if (mine) "Мои каналы" else if (home) "Салом" else "Каналы",
+                else if (active != null) "Канал" else if (mine) "Мои каналы" else "Каналы",
                 fontWeight = FontWeight.SemiBold, fontSize = 22.sp, modifier = Modifier.weight(1f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (catalog) IconButton(onClick = {
@@ -232,23 +232,10 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                 } }) { Text("Создать канал") }
         } else {
             if (active == null) {
-                if (catalog && home) {
-                    Row(Modifier.fillMaxWidth().frostedPanel(RoundedCornerShape(18.dp)).padding(3.dp).selectableGroup()) {
-                        listOf("Чаты", "Каналы").forEachIndexed { index, title ->
-                            Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(15.dp))
-                                .background(if (index == 1) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                                .selectable(index == 1, role = Role.Tab, onClick = { if (index == 0) onChats() }),
-                                contentAlignment = Alignment.Center) {
-                                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                                    color = if (index == 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
                 if (searchOpen) OutlinedTextField(query, { query = it.take(60); page = 0 }, Modifier.fillMaxWidth(),
                     label = { Text("Поиск по названию") }, singleLine = true, shape = RoundedCornerShape(18.dp))
                 if (catalog) ChannelCategoryRail(category, accent, { creating = true }) { category = it; reload() }
-                if (catalog) Text(if (home && query.isBlank() && category.isBlank()) "Популярные каналы" else "Каталог каналов",
+                if (catalog) Text(if (query.isBlank() && category.isBlank()) "Популярные каналы" else "Каталог каналов",
                     Modifier.padding(top = 10.dp, bottom = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
             error?.let { message ->
@@ -504,18 +491,20 @@ private fun ChannelCategoryRail(selected: String, accent: Color, onCreate: () ->
     androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         items(categoryIcons.entries.toList(), key = { it.key }) { (id, icon) ->
-            Column(Modifier.width(59.dp).selectable(selected == id, role = Role.Tab, onClick = { select(id) }),
+            Column(Modifier.width(68.dp).selectable(selected == id, role = Role.Tab, onClick = { select(id) }),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(43.dp).border(1.dp, if (selected == id) accent else Color.Transparent, CircleShape)
                     .padding(3.dp).background(categoryBrush(id), CircleShape), contentAlignment = Alignment.Center) {
                     OutlineGlyph(icon, Color.White)
                 }
                 Text(if (id.isEmpty()) "Все каналы" else categories.getValue(id), Modifier.padding(top = 5.dp),
-                    color = if (selected == id) accent else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    color = if (selected == id) accent else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         item("create") {
-            Column(Modifier.width(59.dp).clickable(role = Role.Button, onClick = onCreate),
+            Column(Modifier.width(68.dp).clickable(role = Role.Button, onClick = onCreate),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(43.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
                     contentAlignment = Alignment.Center) { OutlineGlyph(OutlineIcon.ADD, accent) }

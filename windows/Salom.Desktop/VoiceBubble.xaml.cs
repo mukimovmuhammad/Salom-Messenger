@@ -16,8 +16,8 @@ public partial class VoiceBubble : System.Windows.Controls.UserControl
     private bool _playing;
     private bool _updating;
     private TimeSpan _duration;
-    private static readonly System.Windows.Media.Brush Muted = FrozenBrush(0x74, 0x83, 0x94);
-    private static readonly System.Windows.Media.Brush Accent = FrozenBrush(0xb8, 0x9c, 0xff);
+    private static readonly System.Windows.Media.Brush Muted = FrozenBrush(0x87, 0x87, 0x87);
+    private static readonly System.Windows.Media.Brush Accent = FrozenBrush(0xde, 0xde, 0xde);
 
     private static System.Windows.Media.Brush FrozenBrush(byte r, byte g, byte b)
     {

@@ -168,6 +168,11 @@ try
         "Offline album lost photos or their order");
     Check(cachedAlbum.AlbumTiles.Select(photo => photo.AttachmentId).SequenceEqual(album.Select(photo => photo.Id)),
         "Album must contain a separate preview for each photo");
+    var videoNote = new ChatMessage(29, "", false, DateTime.Now, "video-id", "salom_note_1.mp4", "video/mp4");
+    var document = new ChatMessage(30, "", false, DateTime.Now, "document-id", "notes.pdf", "application/pdf");
+    Check(cachedAlbum.HasVisualMedia && cachedAlbum.AlbumTiles.All(photo => photo.HasVisualMedia && photo.HasSinglePhoto)
+        && videoNote.HasVisualMedia && !document.HasVisualMedia,
+        "Only photos, albums and video notes should use the frameless media layout");
     reopened.RemoveHistory(owner, peer.Id, 0, new[] { albumMessage.Id });
     var albumOutgoing = new DesktopOutgoing(Guid.NewGuid(), peer, "Подпись", 17, DateTime.Now,
         PhotoPaths: new[] { gif, gif + ".png" });

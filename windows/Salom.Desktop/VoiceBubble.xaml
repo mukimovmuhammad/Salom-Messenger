@@ -6,7 +6,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
         <Button x:Name="PlayButton" Width="38" Height="38" Padding="0" Click="Play_Click"
                 ToolTip="Воспроизвести голосовое" AutomationProperties.Name="Воспроизвести или приостановить голосовое">
-            <Path x:Name="PlayIcon" Width="16" Height="16" Stretch="Uniform" Fill="#25241F" Data="M3 1 L15 8 L3 15 Z"/>
+            <Path x:Name="PlayIcon" Width="16" Height="16" Stretch="Uniform" Fill="#242424" Data="M3 1 L15 8 L3 15 Z"/>
         </Button>
         <StackPanel Grid.Column="1" Margin="10,0,6,0" VerticalAlignment="Center">
             <Grid Height="24">
@@ -15,11 +15,11 @@
                         IsMoveToPointEnabled="True" ValueChanged="Seek_Changed" ToolTip="Перемотать"
                         AutomationProperties.Name="Позиция воспроизведения"/>
             </Grid>
-            <TextBlock x:Name="VoiceTime" Text="0:00" FontSize="11" Foreground="#D5DEE8"/>
+            <TextBlock x:Name="VoiceTime" Text="0:00" FontSize="11" Foreground="#DDDDDD"/>
         </StackPanel>
-        <Button Grid.Column="2" Width="30" Height="32" Padding="7" Background="#2E2D38"
+        <Button Grid.Column="2" Width="30" Height="32" Padding="7" Background="#303030"
                 Click="Save_Click" ToolTip="Скачать голосовое" AutomationProperties.Name="Скачать голосовое">
-            <Path Stroke="#EDEBF4" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round"
+            <Path Stroke="#F0F0F0" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round"
                   StrokeEndLineCap="Round" Stretch="Uniform" Data="M8 1 V11 M4 7 L8 11 L12 7 M2 12 V15 H14 V12"/>
         </Button>
     </Grid>

@@ -5,6 +5,7 @@ param(
     [string[]]$Abis = @()
 )
 $ErrorActionPreference = 'Stop'
+try { Add-Type -AssemblyName System.Security -ErrorAction SilentlyContinue } catch {}
 $repo = Split-Path -Parent $PSScriptRoot
 $version = [regex]::Match((Get-Content -Raw (Join-Path $repo 'android\app\build.gradle')), "versionName\s+'([0-9.]+)'").Groups[1].Value
 if (-not $version) { throw 'SALOM versionName not found.' }
@@ -46,7 +47,8 @@ try {
             Copy-Item -LiteralPath $builtApk -Destination $apk -Force
             & $signer.FullName verify --verbose --print-certs $apk
             if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed for ABI '$abi'." }
-            Write-Output "Signed APK ($($abi ?? 'universal')): $apk"
+            $abiLabel = if ($abi) { $abi } else { 'universal' }
+            Write-Output "Signed APK ($abiLabel): $apk"
         }
     }
     finally { Pop-Location }

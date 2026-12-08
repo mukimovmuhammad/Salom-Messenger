@@ -2,27 +2,27 @@
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Звонок Салом</title>
 <style>
-:root{color-scheme:dark;font:16px "Segoe UI",Arial,sans-serif;background:#141217;color:#faf8fc}
+:root{color-scheme:dark;font:16px "Segoe UI",Arial,sans-serif;background:#141414;color:#FAFAFA}
 *{box-sizing:border-box}
 body{margin:0}
-.stage{position:fixed;inset:0;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 25%,#302631,#151218 65%)}
+.stage{position:fixed;inset:0;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 25%,#2C2C2C,#151515 65%)}
 .remote{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.avatar{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(92px,28vmin,152px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#35254b;border:1px solid #5e447b;color:#b89cff;font-size:clamp(34px,12vmin,60px);font-weight:650;user-select:none}
+.avatar{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(92px,28vmin,152px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#333333;border:1px solid #535353;color:#DEDEDE;font-size:clamp(34px,12vmin,60px);font-weight:650;user-select:none}
 .tap{position:absolute;inset:0;background:none;border:0;padding:0;color:inherit}
-.tap:focus-visible{outline:2px solid #b89cff;outline-offset:-4px}
-.shade{position:absolute;inset:0;background:linear-gradient(#101017d9,transparent 31%,transparent 67%,#101017e4);pointer-events:none}
+.tap:focus-visible{outline:2px solid #DEDEDE;outline-offset:-4px}
+.shade{position:absolute;inset:0;background:linear-gradient(#111111d9,transparent 31%,transparent 67%,#111111e4);pointer-events:none}
 header{position:absolute;top:0;left:0;right:0;text-align:center;padding:clamp(12px,4vh,30px) 18px 0;pointer-events:none;text-shadow:0 1px 8px #0009}
 h1{margin:0;font-size:clamp(19px,5vmin,31px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-time{display:block;margin-top:3px;color:#b89cff;font-variant-numeric:tabular-nums}
-.hint{margin:4px 0 0;color:#e8e3eb;font-size:13px}
-.preview{position:absolute;top:0;left:0;width:clamp(76px,26vmin,155px);height:clamp(58px,25vh,160px);border:1px solid #ffffff69;border-radius:14px;overflow:hidden;background:#17151a;box-shadow:0 3px 14px #0007;cursor:grab;touch-action:none}
+time{display:block;margin-top:3px;color:#DEDEDE;font-variant-numeric:tabular-nums}
+.hint{margin:4px 0 0;color:#E8E8E8;font-size:13px}
+.preview{position:absolute;top:0;left:0;width:clamp(76px,26vmin,155px);height:clamp(58px,25vh,160px);border:1px solid #ffffff69;border-radius:14px;overflow:hidden;background:#171717;box-shadow:0 3px 14px #0007;cursor:grab;touch-action:none}
 .preview.dragging{cursor:grabbing}
 .local{width:100%;height:100%;display:block;object-fit:cover;transform:scaleX(-1);pointer-events:none}
-.controls{position:absolute;bottom:clamp(10px,3vh,22px);left:50%;transform:translateX(-50%);display:flex;gap:clamp(6px,2vw,12px);padding:6px;border-radius:999px;background:#26232ae6}
-.controls button{display:grid;place-items:center;border:none;border-radius:50%;width:clamp(40px,12vmin,50px);aspect-ratio:1;background:#403940;color:#fff;cursor:pointer}
-.controls button:hover,.controls button:focus-visible{outline:2px solid #b89cff;outline-offset:1px}
+.controls{position:absolute;bottom:clamp(10px,3vh,22px);left:50%;transform:translateX(-50%);display:flex;gap:clamp(6px,2vw,12px);padding:6px;border-radius:999px;background:#252525e6}
+.controls button{display:grid;place-items:center;border:none;border-radius:50%;width:clamp(40px,12vmin,50px);aspect-ratio:1;background:#3C3C3C;color:#fff;cursor:pointer}
+.controls button:hover,.controls button:focus-visible{outline:2px solid #DEDEDE;outline-offset:1px}
 .controls button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.controls .off{background:#b89cff;color:#19161a}
+.controls .off{background:#DEDEDE;color:#181818}
 .controls .end{background:#c83448}
 .controls .end svg{transform:rotate(135deg)}
 .controls button:disabled{opacity:.55;cursor:default}

@@ -143,7 +143,7 @@ internal fun PreviewScreen(
     title: String, dark: Boolean, onClose: () -> Unit,
     trailing: @Composable (() -> Unit)? = null, content: @Composable () -> Unit,
 ) {
-    val background = if (dark) Color(0xFF101217) else MaterialTheme.colorScheme.background
+    val background = if (dark) Color(0xFF141414) else MaterialTheme.colorScheme.background
     val foreground = if (dark) Color.White else MaterialTheme.colorScheme.onBackground
     Dialog(onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

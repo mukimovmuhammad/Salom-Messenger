@@ -1010,7 +1010,7 @@ def conversations(authorization: str | None = Header(default=None)):
         rows = db.execute('''WITH latest AS (
           SELECT CASE WHEN sender_id=? THEN recipient_id ELSE sender_id END AS peer_id, MAX(id) AS last_id
           FROM messages WHERE (sender_id=? OR recipient_id=?) AND id>COALESCE((SELECT through_id FROM conversation_clears c WHERE c.owner_id=? AND c.peer_id=CASE WHEN sender_id=? THEN recipient_id ELSE sender_id END),0) AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.owner_id=? AND h.message_id=messages.id) GROUP BY peer_id ORDER BY last_id DESC LIMIT 100)
-          SELECT p.*, COALESCE(NULLIF(m.text,''),CASE WHEN a.kind='voice' THEN 'Голосовое сообщение' ELSE '📎 Вложение' END) AS last_text, m.id AS last_message_id, m.created AS last_message_at,
+          SELECT p.*, COALESCE(NULLIF(m.text,''),CASE WHEN a.kind='voice' THEN 'Голосовое сообщение' WHEN a.mime LIKE 'image/%' THEN 'Фото' WHEN a.mime LIKE 'video/%' THEN 'Видео' ELSE 'Документ' END) AS last_text, m.id AS last_message_id, m.created AS last_message_at,
           (SELECT COUNT(*) FROM messages unread WHERE unread.sender_id=l.peer_id AND unread.recipient_id=? AND unread.read_at IS NULL
            AND unread.id>COALESCE((SELECT through_id FROM conversation_clears c WHERE c.owner_id=? AND c.peer_id=l.peer_id),0)
            AND NOT EXISTS(SELECT 1 FROM message_hides h WHERE h.owner_id=? AND h.message_id=unread.id)) AS unread_count FROM latest l

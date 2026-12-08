@@ -44,6 +44,7 @@ internal class AppUpdater(application: Application) : AndroidViewModel(applicati
     val installedDisplayVersion: String = when (installedVersion) {
         "0.15.0" -> "$installedVersion Real-Time"
         "0.15.1" -> "$installedVersion CallCookie"
+        "0.19.0" -> "$installedVersion Night"
         else -> installedVersion
     }
     private val mutableStatus = MutableStateFlow<UpdateStatus>(UpdateStatus.Unchecked)

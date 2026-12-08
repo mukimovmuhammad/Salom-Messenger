@@ -97,6 +97,14 @@ class RealtimeEndpointTests(unittest.TestCase):
                         bob_socket.send_json({"type": "subscribe", "peer_id": alice[0]})
                         self.assertEqual(bob_socket.receive_json(), {"type": "subscribed", "peer_id": alice[0]})
                         self.assertEqual(bob_socket.receive_json(), {"type": "presence", "peer_id": alice[0], "online": False})
+                        windows = {"Authorization": "Bearer " + alice[1], "X-Salom-Device": "Windows"}
+                        phone = {"Authorization": "Bearer " + bob[1]}
+                        for typing in (True, False):
+                            response = client.post("/typing", headers=windows, json={"peer_id": bob[0], "typing": typing})
+                            self.assertEqual(response.status_code, 200)
+                            self.assertEqual(bob_socket.receive_json(), {"type": "typing", "peer_id": alice[0], "typing": typing})
+                            status = client.get("/typing", headers=phone, params={"peer_id": alice[0]})
+                            self.assertEqual(status.json(), {"typing": typing})
                         with client.websocket_connect("/ws", headers={"Authorization": "Bearer " + alice[1]}) as alice_socket:
                             self.assertEqual(alice_socket.receive_json(), {"type": "ready"})
                             alice_socket.send_json({"type": "subscribe", "peer_id": bob[0]})

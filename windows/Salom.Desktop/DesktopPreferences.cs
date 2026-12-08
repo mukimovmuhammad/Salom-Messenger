@@ -10,6 +10,7 @@ internal sealed class DesktopPreferences
 
     public bool IncomingRingtone { get; set; } = true;
     public bool PrivateNotificationPreview { get; set; }
+    public bool SidebarExpanded { get; set; }
     public int Microphone { get; set; } = -1;
 
     internal static DesktopPreferences Load()

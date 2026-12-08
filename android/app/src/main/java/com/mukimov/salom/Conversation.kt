@@ -29,12 +29,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,12 +55,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +113,9 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     var messages by remember(person.id) { mutableStateOf(if (saved) store.messages(person.id) else emptyList()) }
     var cacheReady by remember(person.id) { mutableStateOf(saved) }
     var draft by remember(person.id) { mutableStateOf("") }
+    var draftRevision by remember(person.id) { mutableLongStateOf(0L) }
+    var composerEditedAt by remember(person.id) { mutableLongStateOf(0L) }
+    var composerTyping by remember(person.id) { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Attachment?>(null) }
     var uploaded by remember { mutableStateOf<Attachment?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -121,6 +138,17 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     var connectionError by remember { mutableStateOf<String?>(null) }
     var peerOnline by remember(person.id) { mutableStateOf(false) }
     var peerTyping by remember(person.id) { mutableStateOf(false) }
+    var typingDeadline by remember(person.id) { mutableLongStateOf(0L) }
+    fun updatePeerTyping(typing: Boolean) {
+        peerTyping = typing
+        typingDeadline = if (typing) android.os.SystemClock.elapsedRealtime() + 6_000 else 0L
+    }
+    LaunchedEffect(typingDeadline) {
+        if (typingDeadline > 0) {
+            delay((typingDeadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            peerTyping = false
+        }
+    }
     var cameraMode by rememberSaveable { mutableStateOf(false) }
     var videoCapture by remember { mutableStateOf<VideoNoteCapture?>(null) }
     var missedCalls by remember(person.id) { mutableIntStateOf(store.text("missed_" + person.id, "0").toIntOrNull() ?: 0) }
@@ -473,7 +501,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     }
     fun startVoice() {
         if (busy || startingVoice || recording || draft.isNotBlank() || selected != null || editingMessage != null) return
-        audio.stop(); focusManager.clearFocus(); keyboard?.hide(); sendError = null; micDenied = false
+        audio.stop(); sendError = null; micDenied = false
         startingVoice = true; voiceGeneration++; val ticket = voiceGeneration
         scope.launch {
             try {
@@ -497,8 +525,9 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                     val captured = source()
                     if (saved) {
                         val local = media.saveLocal(captured)
-                        val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-                        messages = messages + Message("", true, now, attachment = local)
+                        val now = System.currentTimeMillis()
+                        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(now))
+                        messages = messages + Message("", true, time, attachment = local, savedAt = now / 1000)
                         store.saveMessages(person.id, messages)
                         media.removeLocal(captured)
                         null
@@ -808,13 +837,14 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                                 val incoming = event.message
                                 if (event.peerId == person.id && incoming != null && !incoming.mine &&
                                     incoming.remoteId > clearedThrough && messages.none { it.remoteId == incoming.remoteId }) {
+                                    updatePeerTyping(false)
                                     messages = (messages + incoming).sortedBy { it.remoteId }
                                     android.util.Log.d("SalomMessage", "id=${incoming.clientId} stage=websocket_visible")
                                 }
                                 syncRequests.trySend(Unit)
                             }
                             "sync" -> syncRequests.trySend(Unit)
-                            "typing" -> peerTyping = event.typing ?: false
+                            "typing" -> if (event.peerId == person.id) updatePeerTyping(event.typing == true)
                             "presence" -> peerOnline = event.online ?: false
                             "call_invite" -> if (event.callId != null && event.peerId == person.id && activeCall == null) {
                                 if (CallSessionManager.incoming(event.callId) || CallSessionManager.current(event.callId) == CallSessionManager.State.RINGING)
@@ -854,6 +884,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { }
                 realtimeConnected = false
+                updatePeerTyping(false)
                 syncRequests.trySend(Unit)
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(30_000L)
@@ -873,22 +904,30 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         if (!saved) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (realtimeConnected) awaitCancellation()
             while (isActive) {
-                try { peerTyping = directory.peerTyping(person.id) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { peerTyping = false }
+                try { updatePeerTyping(directory.peerTyping(person.id)) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { updatePeerTyping(false) }
                 delay(1_000)
             }
         }
     }
     LaunchedEffect(person.id) {
         if (!saved) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            snapshotFlow { draft.isNotBlank() to realtimeConnected }.distinctUntilChanged().collectLatest { (typing, connected) ->
-                if (connected) { directory.sendRealtimeTyping(person.id, typing); return@collectLatest }
-                if (typing) {
-                    while (true) {
-                        try { directory.setTyping(person.id, true) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
-                        delay(2_000)
-                    }
-                } else try { directory.setTyping(person.id, false) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+            snapshotFlow { (composerTyping && draft.isNotBlank()) to realtimeConnected }.distinctUntilChanged().collectLatest { (typing, connected) ->
+                do {
+                    if (connected) directory.sendRealtimeTyping(person.id, typing)
+                    else try { directory.setTyping(person.id, typing) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { }
+                    if (typing) delay(2_000)
+                } while (typing)
             }
+        }
+    }
+    LaunchedEffect(composerEditedAt) {
+        if (composerEditedAt > 0) {
+            delay(3_500)
+            composerTyping = false
         }
     }
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(0) }
@@ -897,6 +936,8 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         val attachment = selected
         val editing = editingMessage
         if ((text.isNotEmpty() || attachment != null) && !busy) {
+            val sentRevision = draftRevision
+            composerTyping = false
             if (attachment != null && audio.activeId == attachment.id) audio.stop()
             sending = true; sendError = null; micDenied = false
             val quote = replyingTo
@@ -910,8 +951,9 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                         messages = messages.map { if (it.remoteId == changed.remoteId) changed else it }
                     } else if (saved) {
                         val local = attachment?.let { media.saveLocal(it) }
-                        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-                        val sent = Message(text, true, time, attachment = local)
+                        val now = System.currentTimeMillis()
+                        val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(now))
+                        val sent = Message(text, true, time, attachment = local, savedAt = now / 1000)
                         messages = messages + sent
                         store.saveMessages(person.id, messages)
                     } else {
@@ -923,12 +965,14 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                         }
                         queuedOutgoing = queuedOutgoing + queued
                         android.util.Log.d("SalomMessage", "id=$clientId stage=outbox_visible elapsed_ms=${android.os.SystemClock.elapsedRealtime() - queuedStarted}")
-                        draft = ""; selected = null; uploaded = null; replyingTo = null
+                        if (draftRevision == sentRevision) draft = ""
+                        selected = null; uploaded = null; replyingTo = null
                         attemptQueued(queued, sendingClaimed = true)
                     }
                     if (saved || editing != null) {
                         editingMessage = null
-                        draft = ""; selected = null; uploaded = null; replyingTo = null
+                        if (draftRevision == sentRevision) draft = ""
+                        selected = null; uploaded = null; replyingTo = null
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { sendError = (failure as? DirectoryException)?.message ?: "Не удалось отправить. Попробуй снова" }
@@ -940,6 +984,22 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     val chatAccent = MaterialTheme.colorScheme.primary
     val chatSurface = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) .94f else .96f)
     val call = activeCall
+    val dismissComposerFocus = Modifier.pointerInput(focusManager, keyboard) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var wasTap = true
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (event.changes.size > 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop)
+                    wasTap = false
+                if (!change.pressed && wasTap && change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis) {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                }
+            } while (change.pressed)
+        }
+    }
     LaunchedEffect(call?.callId) { if (call != null) cancelRecording() }
     var minimizedCall by remember(call?.callId) { mutableStateOf(false) }
     var connectedAt by remember(call?.callId) { mutableLongStateOf(0L) }
@@ -965,29 +1025,17 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 .clickable(enabled = !saved && !busy, role = Role.Button, onClickLabel = "Открыть профиль") {
                     showPeerProfile = true
                 }, verticalAlignment = Alignment.CenterVertically) {
-            Avatar(person, size = 34)
-            Column(Modifier.weight(1f).padding(start = 9.dp, end = 4.dp)) {
-                Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, lineHeight = 21.sp,
+            Avatar(person, size = 30)
+            Column(Modifier.weight(1f).padding(start = 7.dp, end = 3.dp)) {
+                Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.5.sp, lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (peerTyping && !saved) {
-                    AnimatedVisibility(visible = peerTyping,
-                        enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 4 },
-                        exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it / 4 }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TypingDots()
-                            Spacer(Modifier.width(5.dp))
-                            Text("печатает…", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, lineHeight = 15.sp)
-                        }
-                    }
-                } else {
-                    val status = when {
-                        saved -> "Только для тебя"
-                        peerOnline -> "в сети"
-                        else -> "не в сети"
-                    }
-                    Text(status, color = if (!saved && peerOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val status = when {
+                    saved -> "Только для тебя"
+                    peerOnline -> "в сети"
+                    else -> "не в сети"
                 }
+                Text(status, color = if (!saved && peerOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             }
             if (!saved) {
@@ -1049,7 +1097,9 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 Text("Скрыть", color = SalomAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (messages.isEmpty() && queuedOutgoing.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (messages.isEmpty() && queuedOutgoing.isEmpty() && !peerTyping) Box(
+            Modifier.weight(1f).fillMaxWidth().then(dismissComposerFocus), contentAlignment = Alignment.Center
+        ) {
             if (loading) {
                 val shimmer by rememberInfiniteTransition(label = "chat-skeleton").animateFloat(
                     initialValue = 0.4f, targetValue = 0.85f,
@@ -1067,7 +1117,23 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 Text(if (saved) "Избранное" else "Начни с «Салом»", fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 Text(if (saved) "Сообщения и файлы для себя" else "Напиши сообщение или отправь фото", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             }
-        } else LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
+        } else LazyColumn(state = listState, reverseLayout = true,
+            modifier = Modifier.weight(1f).fillMaxWidth().then(dismissComposerFocus),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)) {
+            item(key = "peer-typing") {
+                AnimatedVisibility(visible = peerTyping && !saved,
+                    enter = fadeIn(tween(150)) + expandVertically(expandFrom = Alignment.Bottom),
+                    exit = fadeOut(tween(120)) + shrinkVertically(shrinkTowards = Alignment.Bottom)) {
+                    Row(Modifier.clip(RoundedCornerShape(17.dp, 17.dp, 17.dp, 5.dp))
+                        .background(chatSurface).padding(horizontal = 11.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TypingDots()
+                        Spacer(Modifier.width(6.dp))
+                        Text("Печатает…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    }
+                }
+            }
             items(queuedOutgoing.asReversed(), key = { "queued-${it.clientId}" }) { queued ->
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val bubbleWidth = maxWidth * .82f
@@ -1101,7 +1167,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                         onLocation = { openLocationMap(it) }, peerName = person.name, onQuote = { quoteId ->
                             val index = messages.asReversed().indexOfFirst { it.remoteId == quoteId }
                             if (index < 0) sendError = "Исходное сообщение недоступно в загруженной истории."
-                            else scope.launch { listState.animateScrollToItem(index + queuedOutgoing.size) }
+                            else scope.launch { listState.animateScrollToItem(index + queuedOutgoing.size + 1) }
                         }, actionsMenu = {
                             val photo = message.attachment?.takeIf { Build.VERSION.SDK_INT >= 29 && SalomPhotos.galleryMime(it.mime) }
                             MessageActionsMenu(
@@ -1163,7 +1229,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                     }
                 }
             } else Row(Modifier.padding(horizontal=8.dp,vertical=3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(chatSurface).padding(start=7.dp,top=5.dp,bottom=5.dp), verticalAlignment=Alignment.CenterVertically) {
-                if (attachment.kind == "voice") Box(Modifier.weight(1f)) { AudioBubble(attachment,audio,if (dark) Color(0xFFE1E8ED) else Ink) }
+                if (attachment.kind == "voice") Box(Modifier.weight(1f)) { AudioBubble(attachment,audio,if (dark) Color(0xFFE7E7E7) else Ink) }
                 else {
                     if (attachment.mime.startsWith("image/")) SelectedAttachmentPreview(attachment, media)
                     Column(Modifier.weight(1f).padding(start=if (attachment.mime.startsWith("image/")) 8.dp else 2.dp)) {
@@ -1192,19 +1258,34 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 if (composerFocused && !recording) chatAccent.copy(alpha = .62f) else
                     if (dark) Color.White.copy(alpha = .09f) else Color.Black.copy(alpha = .07f),
                 animationSpec = tween(180), label = "composer-focus")
-            Row(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min = 46.dp).frostedPanel(inputShape)
-                .border(.7.dp, composerBorder, inputShape)
-                .padding(start=if(recording) 0.dp else 14.dp),verticalAlignment=Alignment.CenterVertically) {
-                if (recording) {
-                    ChatAction("close","Отменить запись",compact=true) { cancelVoice() }
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFE46B64)))
-                    Text(audioTime(recordTime),fontSize=14.sp,lineHeight=18.sp,modifier=Modifier.padding(horizontal=8.dp),color=if(dark) Color.White else Ink)
-                    Waveform(liveLevels,0f,chatAccent,Modifier.weight(1f).height(26.dp).padding(end=12.dp))
-                    Text("← Отмена", maxLines = 1, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    BasicTextField(draft, { draft = it.take(4000) }, enabled = !busy,
-                        modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused }.padding(vertical = 8.dp),
-                        textStyle = TextStyle(color = if (dark) Color(0xFFEEF2F5) else Ink, fontSize = 15.sp, lineHeight = 20.sp),
+            Box(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min = 46.dp).frostedPanel(inputShape)
+                .border(.7.dp, composerBorder, inputShape), contentAlignment = Alignment.CenterStart) {
+                // Keep the editor's input session alive while the recording controls cover it.
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 14.dp)
+                        .graphicsLayer { alpha = if (recording) 0f else 1f }
+                        .then(if (recording) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(draft, {
+                        if (!startingVoice && !recording) {
+                            draft = it.take(4000)
+                            draftRevision++
+                            composerTyping = draft.isNotBlank()
+                            composerEditedAt = android.os.SystemClock.elapsedRealtime()
+                        }
+                    }, enabled = !clearing && videoCapture == null,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused }
+                            .onPreviewKeyEvent { event ->
+                                if (event.key != Key.Enter && event.key != Key.NumPadEnter || event.isShiftPressed) false
+                                else {
+                                    if (event.type == KeyEventType.KeyUp) send()
+                                    true
+                                }
+                            }.padding(vertical = 8.dp),
+                        textStyle = TextStyle(color = if (dark) Color(0xFFF1F1F1) else Ink, fontSize = 15.sp, lineHeight = 20.sp),
                         cursorBrush = SolidColor(chatAccent), maxLines = 4, decorationBox = { inner ->
                             Box {
                                 val placeholderOpacity by animateFloatAsState(
@@ -1222,6 +1303,20 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                         ChatAction("attach","Прикрепить файл",enabled=!busy) { attachmentsMenu=true }
                     }
                 }
+                if (startingVoice || recording) {
+                    // Block taps from reaching the editor without requesting focus or opening the keyboard.
+                    Box(Modifier.matchParentSize().pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    })
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = recording, enter = fadeIn(tween(120)), exit = ExitTransition.None,
+                ) {
+                    VoiceRecordingPanel(recordTime, liveLevels, onCancel = { cancelVoice() })
+                }
+            }
                     val hasContent=draft.isNotBlank() || selected!=null
                     val waiting=sending || preparing || clearing || startingVoice
                     val action = when {
@@ -1232,7 +1327,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                         else -> "mic"
                     }
                     Box(Modifier.padding(end = 3.dp).size(42.dp)
-                        // Keep the same pointer target while recording replaces the text field.
+                        // Keep the same pointer target when the recording controls appear.
                         .pointerInput(person.id) {
                             val swipeDistance = 64.dp.toPx()
                             awaitEachGesture {
@@ -1287,10 +1382,9 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                         } },contentAlignment=Alignment.Center) {
                         AnimatedContent(action,transitionSpec={ (fadeIn(tween(140))+scaleIn(initialScale=.6f,animationSpec=tween(160))) togetherWith (fadeOut(tween(90))+scaleOut(targetScale=.65f,animationSpec=tween(100))) },label="microphone-send") { mode ->
                             if(mode=="busy") CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=Ink)
-                            else ChatGlyph(if (mode == "holding") "mic" else mode,Ink)
+                            else ChatGlyph(if (mode == "holding") "mic" else mode, Ink)
                         }
                     }
-            }
         }
     }
 
@@ -1473,7 +1567,8 @@ private fun TypingDots() {
     Row(verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { index ->
             val alpha by transition.animateFloat(.25f, 1f, infiniteRepeatable(tween(420, delayMillis = index * 140), RepeatMode.Reverse), label = "typing-dot-$index")
-            Box(Modifier.padding(end = 2.dp).size(3.dp).graphicsLayer { this.alpha = alpha }.clip(CircleShape).background(Color(0xFF24B566)))
+            Box(Modifier.padding(end = 3.dp).size(4.dp).graphicsLayer { this.alpha = alpha }.clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary))
         }
     }
 }
@@ -1573,6 +1668,54 @@ internal fun ChatAction(kind: String, label: String, enabled: Boolean = true, co
         ChatGlyph(kind, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .4f))
     }
 }
+
+/** SVG-дуга (A) с rx==ry и rotation=0, аппроксимированная кубическими кривыми Безье. */
+private fun Path.svgArc(
+    x0: Float, y0: Float, rx: Float, ry: Float,
+    x: Float, y: Float, largeArc: Boolean, sweep: Boolean
+) {
+    val dx = x - x0
+    val dy = y - y0
+    val d = kotlin.math.sqrt(dx * dx + dy * dy)
+    if (d < 1e-4f || rx <= 0f || ry <= 0f) { lineTo(x, y); return }
+    val r = (rx + ry) / 2f
+    val l = d / 2f
+    val h = kotlin.math.sqrt(kotlin.math.max(0f, r * r - l * l))
+    val ux = dx / d
+    val uy = dy / d
+    val nx = -uy
+    val ny = ux
+    val sign = if (sweep != largeArc) 1f else -1f
+    val cx = (x0 + x) / 2f + sign * h * nx
+    val cy = (y0 + y) / 2f + sign * h * ny
+    var theta1 = kotlin.math.atan2(y0 - cy, x0 - cx)
+    var theta2 = kotlin.math.atan2(y - cy, x - cx)
+    var delta = theta2 - theta1
+    val twoPi = 2f * kotlin.math.PI.toFloat()
+    if (sweep && delta < 0f) delta += twoPi
+    if (!sweep && delta > 0f) delta -= twoPi
+    val segments = kotlin.math.ceil(kotlin.math.abs(delta) / (kotlin.math.PI.toFloat() / 2f)).toInt().coerceAtLeast(1)
+    val step = delta / segments
+    var s = theta1
+    var sx = x0
+    var sy = y0
+    repeat(segments) {
+        val e = s + step
+        val alpha = (4f / 3f) * kotlin.math.tan(step / 4f)
+        val cosS = kotlin.math.cos(s); val sinS = kotlin.math.sin(s)
+        val cosE = kotlin.math.cos(e); val sinE = kotlin.math.sin(e)
+        val c1x = sx + alpha * r * (-sinS)
+        val c1y = sy + alpha * r * cosS
+        val ex = cx + r * cosE
+        val ey = cy + r * sinE
+        val c2x = ex - alpha * r * (-sinE)
+        val c2y = ey - alpha * r * cosE
+        cubicTo(c1x, c1y, c2x, c2y, ex, ey)
+        s = e
+        sx = ex
+        sy = ey
+    }
+}
 @Composable
 internal fun ChatGlyph(kind: String, color: Color) {
     Canvas(Modifier.size(21.dp)) {
@@ -1590,12 +1733,9 @@ internal fun ChatGlyph(kind: String, color: Color) {
                 drawArc(color, 15f, 130f, false, Offset(w*.33f,h*.39f), Size(w*.34f,h*.32f), style = Stroke(line))
             }
             "video" -> {
-                drawRoundRect(color, Offset(w * .08f, h * .24f), Size(w * .57f, h * .52f),
-                    androidx.compose.ui.geometry.CornerRadius(w * .10f), style = Stroke(line))
-                drawPath(Path().apply {
-                    moveTo(w * .65f, h * .42f); lineTo(w * .91f, h * .28f)
-                    lineTo(w * .91f, h * .72f); lineTo(w * .65f, h * .58f)
-                }, color, style = Stroke(line))
+                drawRoundRect(color, Offset(w * .104f, h * .104f), Size(w * .792f, h * .792f),
+                    androidx.compose.ui.geometry.CornerRadius(w * .25f), style = Stroke(line))
+                drawCircle(color, w * .1875f, center, style = Stroke(line))
             }
             "phone" -> drawPath(Path().apply {
                 moveTo(w * .19f, h * .10f)
@@ -1607,7 +1747,19 @@ internal fun ChatGlyph(kind: String, color: Color) {
                 quadraticTo(w * .40f, h * .64f, w * .29f, h * .44f)
                 lineTo(w * .40f, h * .33f); lineTo(w * .32f, h * .11f); close()
             }, color)
-            "mic" -> { drawRoundRect(color, Offset(w*.36f,h*.09f), Size(w*.28f,h*.51f), androidx.compose.ui.geometry.CornerRadius(w*.14f)); drawPath(Path().apply { moveTo(w*.22f,h*.42f); cubicTo(w*.22f,h*.88f,w*.78f,h*.88f,w*.78f,h*.42f) },color,style=Stroke(line)); drawLine(color,Offset(w*.5f,h*.76f),Offset(w*.5f,h*.94f),line); drawLine(color,Offset(w*.33f,h*.94f),Offset(w*.67f,h*.94f),line) }
+            "mic" -> {
+                drawRoundRect(color, Offset(w * .354f, h * .083f), Size(w * .292f, h * .542f),
+                    androidx.compose.ui.geometry.CornerRadius(w * .146f), style = Stroke(line))
+                val cup = Path().apply {
+                    moveTo(w * .208f, h * .458f)
+                    lineTo(w * .208f, h * .5f)
+                    svgArc(w * .208f, h * .5f, w * (7f / 24f), h * (7f / 24f),
+                        w * .792f, h * .5f, largeArc = false, sweep = false)
+                    lineTo(w * .792f, h * .458f)
+                }
+                drawPath(cup, color, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawLine(color, Offset(w * .5f, h * .792f), Offset(w * .5f, h * .917f), line)
+            }
             "speaker" -> {
                 drawPath(Path().apply {
                     moveTo(w * .09f, h * .38f); lineTo(w * .29f, h * .38f); lineTo(w * .52f, h * .19f)
@@ -1623,6 +1775,23 @@ internal fun ChatGlyph(kind: String, color: Color) {
             "back" -> { drawLine(color, Offset(w*.65f,h*.2f), Offset(w*.35f,h*.5f), line); drawLine(color, Offset(w*.35f,h*.5f), Offset(w*.65f,h*.8f), line) }
             "close" -> { drawLine(color, Offset(w*.28f,h*.28f), Offset(w*.72f,h*.72f), line); drawLine(color, Offset(w*.72f,h*.28f), Offset(w*.28f,h*.72f), line) }
             "send" -> { drawPath(Path().apply { moveTo(w*.22f,h*.24f); lineTo(w*.83f,h*.5f); lineTo(w*.22f,h*.76f); lineTo(w*.34f,h*.5f); close() }, color); drawLine(Color.White.copy(alpha=.6f), Offset(w*.34f,h*.5f), Offset(w*.66f,h*.5f), w*.035f) }
+            "attach" -> {
+                val cx = w / 2f
+                val cy = h / 2f
+                val k = w / 24f * 1.15f
+                fun tx(v: Float) = (v - 12f) * k + cx
+                fun ty(v: Float) = (v - 12f) * k + cy
+                drawPath(Path().apply {
+                    moveTo(tx(8f), ty(13.5f))
+                    lineTo(tx(14.5f), ty(7f))
+                    svgArc(tx(14.5f), ty(7f), k * 2.5f, k * 2.5f, tx(18f), ty(10.5f), largeArc = false, sweep = true)
+                    lineTo(tx(9.5f), ty(19f))
+                    svgArc(tx(9.5f), ty(19f), k * 4f, k * 4f, tx(3.8f), ty(13.3f), largeArc = false, sweep = true)
+                    lineTo(tx(13f), ty(4.1f))
+                    svgArc(tx(13f), ty(4.1f), k * 5.5f, k * 5.5f, tx(20.8f), ty(11.9f), largeArc = false, sweep = true)
+                    lineTo(tx(11.5f), ty(21.2f))
+                }, color, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
             else -> drawPath(Path().apply { moveTo(w*.37f,h*.61f); lineTo(w*.66f,h*.32f); cubicTo(w*.78f,h*.2f,w*.93f,h*.36f,w*.79f,h*.51f); lineTo(w*.43f,h*.86f); cubicTo(w*.18f,h*1.08f,-w*.03f,h*.76f,w*.17f,h*.55f); lineTo(w*.57f,h*.15f); cubicTo(w*.82f,-h*.1f,w*1.14f,h*.23f,w*.92f,h*.46f); lineTo(w*.53f,h*.85f) }, color, style = Stroke(line))
         }
     }

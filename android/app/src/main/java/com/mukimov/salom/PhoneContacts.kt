@@ -104,7 +104,7 @@ internal fun PhoneContacts(context: Context, accounts: List<SalomAccount> = empt
             smartSearchScore(search, contact.name, account?.username.orEmpty(), contact.number)?.let { contact to it }
         }.sortedBy { it.second }.map { it.first }
     }
-    val palette = remember { listOf(Color(0xFFE9DDFF), Color(0xFFDFEBDD), Color(0xFFEADFF4), Color(0xFFDDEAF6), Color(0xFFFFE4D2)) }
+    val palette = remember { listOf(Color(0xFFE5E5E5), Color(0xFFDFEBDD), Color(0xFFE7E7E7), Color(0xFFE7E7E7), Color(0xFFFFE4D2)) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -116,11 +116,11 @@ internal fun PhoneContacts(context: Context, accounts: List<SalomAccount> = empt
         if (!granted) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(80.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) { Text("+", fontSize = 38.sp, color = Color(0xFF25241F)) }
+                    Box(Modifier.size(80.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) { Text("+", fontSize = 38.sp, color = Color(0xFF242424)) }
                     Spacer(Modifier.height(22.dp))
                     Text("Кто в твоих контактах?", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                     Text("Разреши доступ, чтобы видеть имена и номера из телефонной книги. Контакты остаются на устройстве.", fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
-                    Button(onClick = { launcher.launch(Manifest.permission.READ_CONTACTS) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Показать контакты", color = Color(0xFF25241F), fontWeight = FontWeight.SemiBold) }
+                    Button(onClick = { launcher.launch(Manifest.permission.READ_CONTACTS) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Показать контакты", color = Color(0xFF242424), fontWeight = FontWeight.SemiBold) }
                     if (asked) TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }) { Text("Разрешения приложения", color = MaterialTheme.colorScheme.onSurface) }
                 }
             }
@@ -136,7 +136,7 @@ internal fun PhoneContacts(context: Context, accounts: List<SalomAccount> = empt
                         val account = accounts.firstOrNull { it.phone.isNotBlank() && canonicalPhone(it.phone) == canonicalPhone(contact.number) }
                         if (contactDestination(account) == ContactDestination.CHAT) onOpenAccount(account!!) else selected = contact
                     }.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(palette[contact.colorIndex]), contentAlignment = Alignment.Center) { Text(contact.initials, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color(0xFF25241F)) }
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(palette[contact.colorIndex]), contentAlignment = Alignment.Center) { Text(contact.initials, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color(0xFF242424)) }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(contact.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

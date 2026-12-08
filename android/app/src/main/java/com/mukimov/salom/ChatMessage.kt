@@ -58,10 +58,14 @@ internal fun ChatMessage(
         onLongClick = onLongPress,
     )
     val emoji = message.attachment == null && message.replyPreview == null && !message.edited && VoicePolicy.emojiOnly(message.text)
+    // Не рисуем пустой пузырь: нет текста, вложений, геопозиции и ответа.
+    if (message.text.isBlank() && message.attachment == null && message.locationId == null && message.replyPreview == null) {
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(top = if (grouped) 1.dp else 5.dp), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
         if (emoji) Column(actions, horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
             Text(message.text, fontSize = 44.sp, lineHeight = 55.sp, modifier = Modifier.padding(horizontal = 6.dp))
-            if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Color(0x30251F31) else Color(0x20FFFFFF)).padding(horizontal = 5.dp, vertical = 1.dp))
+            if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Color(0x30242424) else Color(0x20FFFFFF)).padding(horizontal = 5.dp, vertical = 1.dp))
             AnimatedReactionLabel(reactionLabel, textColor,
                 modifier = if (reactionLabel.isNotEmpty()) reactionClick else Modifier,
                 textModifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
@@ -112,8 +116,8 @@ internal fun ChatMessage(
                     photoMeta = if (photo && message.time.isNotEmpty()) {
                         {
                             MessageMeta(message.time, message.receipt, message.mine, true,
-                                Modifier.padding(5.dp).clip(RoundedCornerShape(7.dp))
-                                    .background(Color.Black.copy(alpha = .68f)).padding(horizontal = 5.dp, vertical = 3.dp),
+                                Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = .78f)).padding(horizontal = 6.dp, vertical = 3.dp),
                                 Color.White)
                         }
                     } else null)
@@ -224,7 +228,7 @@ internal fun linkedMessage(text: String): AnnotatedString {
 private val webLinks = Regex("""(?<![\p{L}\p{N}_@])(?:https?://|www\.)[^\s<>\[\]{}"«»]+""", RegexOption.IGNORE_CASE)
 
 @Composable
-private fun MessageMeta(time: String, receipt: String, mine: Boolean, dark: Boolean, modifier: Modifier = Modifier, contentColor: Color = if (dark) Color(0xFFCAD6DD) else Color(0xFF71776B)) {
+private fun MessageMeta(time: String, receipt: String, mine: Boolean, dark: Boolean, modifier: Modifier = Modifier, contentColor: Color = if (dark) Color(0xFFD3D3D3) else Color(0xFF71776B)) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(time, fontSize = 9.sp, lineHeight = 11.sp, color = contentColor.copy(alpha = .66f))
         if (mine) {

@@ -436,6 +436,12 @@ internal sealed class DesktopClient
         response.EnsureSuccessStatusCode();
     }
 
+    internal async Task SetTypingAsync(string peerId, bool typing, CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "typing", new { peer_id = peerId, typing },
+            authenticated: true, cancellationToken);
+    }
+
     internal async Task<JsonDocument?> ReceiveRealtimeEventAsync(ClientWebSocket socket, CancellationToken cancellationToken)
     {
         using var payload = new MemoryStream();
@@ -567,7 +573,7 @@ internal sealed class ChatMessage
     public string? PendingStatus { get; init; }
     public Guid? ClientId { get; }
     public string Alignment => IsMine ? "Right" : "Left";
-    public string BubbleBrush => IsMine ? "#3A2858" : "#251F31";
+    public string BubbleBrush => IsMine ? "#393939" : "#232323";
     public string? AttachmentId { get; }
     public string? AttachmentName { get; }
     public string? AttachmentMime { get; }
@@ -576,6 +582,7 @@ internal sealed class ChatMessage
     public IReadOnlyList<AlbumPhoto> Album { get; }
     public bool HasAlbum => Album.Count > 1;
     public bool HasSinglePhoto => HasPhoto && !HasAlbum;
+    public bool HasVisualMedia => HasPhoto || HasAlbum || HasVideoNote;
     public IEnumerable<ChatMessage> AlbumTiles => Album.Select(photo =>
         new ChatMessage(Id, "", IsMine, Created, photo.Id, photo.Name, photo.Mime));
     public bool HasVoice => HasAttachment && (Voice != null ||
@@ -731,7 +738,7 @@ internal static class DesktopGoogleOAuth
 
     private static async Task ReplyAsync(NetworkStream stream, int status, string message)
     {
-        var bytes = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>Салом</title><body style='font:18px sans-serif;background:#151c24;color:#fff;padding:3em'>" + WebUtility.HtmlEncode(message) + "</body>");
+        var bytes = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>Салом</title><body style='font:18px sans-serif;background:#191919;color:#fff;padding:3em'>" + WebUtility.HtmlEncode(message) + "</body>");
         var header = Encoding.ASCII.GetBytes($"HTTP/1.1 {status} {(status == 200 ? "OK" : "Bad Request")}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n");
         await stream.WriteAsync(header);
         await stream.WriteAsync(bytes);

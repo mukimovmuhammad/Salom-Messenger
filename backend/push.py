@@ -13,7 +13,7 @@ from google.oauth2 import service_account
 log = logging.getLogger('salom.push')
 
 def payload(token, message, sender):
-    text = message['text'] or '📎 Вложение'
+    text = message['text'] or 'Вложение'
     return {'message': {
         'token': token,
         'data': {'peer_id': sender['id'], 'message_id': str(message['id']), 'title': sender['name'],

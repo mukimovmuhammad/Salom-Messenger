@@ -29,7 +29,9 @@ class UnreadCountsTest(unittest.TestCase):
                             for _ in range(3):
                                 result = client.get('/conversations')
                                 self.assertEqual(result.status_code, 200, result.text)
-                                self.assertEqual(result.json()['conversations'][0]['unread_count'], 5)
+                                conversation = result.json()['conversations'][0]
+                                self.assertEqual(conversation['unread_count'], 5)
+                                self.assertAlmostEqual(conversation['last_message_at'], now + 4, places=3)
                             # Notification actions acknowledge the chat without loading its history.
                             cursor = (1 << 63) - 1
                             read = client.get('/messages', params={

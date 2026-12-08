@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -102,13 +104,17 @@ internal fun AttachmentSheet(onDismiss: () -> Unit, onPhoto: (Uri) -> Unit,
                 }
             }
             HorizontalDivider(Modifier.padding(top = 9.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 listOf("Фото" to openPicker, "Видео" to openVideos, "Файл" to openFiles, "Геопозиция" to openLocation).forEachIndexed { index, (title, action) ->
-                    Column(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-                        .background(if (index == 0) colors.secondaryContainer else colors.surface)
-                        .clickable(role = Role.Button, onClick = action).padding(vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        AttachmentIcon(index)
+                    val active = index == 0
+                    Column(Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (active) colors.secondaryContainer else colors.surface)
+                        .clickable(role = Role.Button, onClick = action).padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(colors.onSurface.copy(alpha = .065f)),
+                            contentAlignment = Alignment.Center) {
+                            AttachmentIcon(index)
+                        }
                         Text(title, fontSize = 12.sp, textAlign = TextAlign.Center)
                     }
                 }
@@ -134,10 +140,30 @@ private fun AttachmentIcon(kind: Int) {
                 drawRect(color, point(5f, 3f), Size(14 * unit, 18 * unit), style = Stroke(1.7f * unit))
                 line(8f, 9f, 16f, 9f); line(8f, 14f, 16f, 14f)
             }
+            2 -> {
+                val doc = Path().apply {
+                    moveTo(6f * unit, 4f * unit)
+                    lineTo(14f * unit, 4f * unit)
+                    lineTo(18f * unit, 8f * unit)
+                    lineTo(18f * unit, 20f * unit)
+                    lineTo(6f * unit, 20f * unit)
+                    close()
+                }
+                drawPath(doc, color, style = Stroke(1.7f * unit))
+                drawLine(color, point(14f, 4f), point(14f, 8f), 1.7f * unit)
+                drawLine(color, point(14f, 8f), point(18f, 8f), 1.7f * unit)
+            }
             else -> {
-                drawCircle(color, 7f * unit, point(12f, 10f), style = Stroke(1.7f * unit))
-                drawCircle(color, 2f * unit, point(12f, 10f))
-                line(8f, 16f, 12f, 22f); line(12f, 22f, 16f, 16f)
+                val pin = Path().apply {
+                    moveTo(12f * unit, 3f * unit)
+                    cubicTo(7f * unit, 3f * unit, 4f * unit, 7f * unit, 4f * unit, 11f * unit)
+                    cubicTo(4f * unit, 17f * unit, 12f * unit, 21f * unit, 12f * unit, 21f * unit)
+                    cubicTo(12f * unit, 21f * unit, 20f * unit, 17f * unit, 20f * unit, 11f * unit)
+                    cubicTo(20f * unit, 7f * unit, 17f * unit, 3f * unit, 12f * unit, 3f * unit)
+                    close()
+                }
+                drawPath(pin, color, style = Stroke(1.7f * unit))
+                drawCircle(color, 1.8f * unit, point(12f, 11f), style = Stroke(1.7f * unit))
             }
         }
     }

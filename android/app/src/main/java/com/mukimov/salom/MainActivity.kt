@@ -29,6 +29,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -77,12 +78,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
 
-internal val SalomAccent = Color(0xFFE0E2E8)
+internal val SalomAccent = Color(0xFFE0E0E0)
 
-internal val Ink = Color(0xFF25241F)
-private val Soft = Color(0xFFF1F2F5)
+internal val Ink = Color(0xFF242424)
+private val Soft = Color(0xFFF2F2F2)
 internal data class Person(val id: String, val name: String, val initials: String, val color: Color, val preview: String, val username: String = "", val avatarUrl: String = "")
-internal data class Message(val text: String, val mine: Boolean, val time: String = "", val remoteId: Long = 0, val attachment: Attachment? = null, val receipt: String = "sent", val replyToId: Long? = null, val replyAuthor: String? = null, val replyPreview: String? = null, val edited: Boolean = false, val locationId: String? = null, val clientId: String? = null, val myReaction: String? = null, val peerReaction: String? = null, val peerId: String? = null)
+internal data class Message(val text: String, val mine: Boolean, val time: String = "", val remoteId: Long = 0, val attachment: Attachment? = null, val receipt: String = "sent", val replyToId: Long? = null, val replyAuthor: String? = null, val replyPreview: String? = null, val edited: Boolean = false, val locationId: String? = null, val clientId: String? = null, val myReaction: String? = null, val peerReaction: String? = null, val peerId: String? = null, val savedAt: Long = 0)
 internal data class IncomingCallIntent(val callId: String, val peerId: String, val peerName: String, val action: String? = null, val video: Boolean = false)
 private val savedPerson = Person("saved", "Избранное", "★", SalomAccent, "Сообщения и заметки для себя")
 
@@ -171,7 +172,7 @@ internal class Store(context: Context) {
         if (raw.isEmpty()) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
-            (0 until array.length()).map { val item = array.getJSONObject(it); Message(item.getString("text"), item.getBoolean("mine"), item.optString("time", ""), attachment = item.optJSONObject("attachment")?.let { Attachment.from(it) }) }.filter { it.mine }
+            (0 until array.length()).map { val item = array.getJSONObject(it); Message(item.getString("text"), item.getBoolean("mine"), item.optString("time", ""), attachment = item.optJSONObject("attachment")?.let { Attachment.from(it) }, savedAt = item.optLong("savedAt")) }.filter { it.mine }
         }.getOrDefault(emptyList())
     }
     fun clearMessages(id: String) {
@@ -179,7 +180,7 @@ internal class Store(context: Context) {
     }
     fun saveMessages(id: String, messages: List<Message>) {
         val array = JSONArray()
-        messages.forEach { array.put(JSONObject().put("text", it.text).put("mine", it.mine).put("time", it.time).apply { it.attachment?.let { attachment -> put("attachment", attachment.json()) } }) }
+        messages.forEach { array.put(JSONObject().put("text", it.text).put("mine", it.mine).put("time", it.time).put("savedAt", it.savedAt).apply { it.attachment?.let { attachment -> put("attachment", attachment.json()) } }) }
         save("messages_${id}_${identity.getString("device_id", "")}", array.toString())
     }
 }
@@ -199,7 +200,8 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
     var directoryError by remember { mutableStateOf<String?>(null) }
     var signedIn by remember { mutableStateOf(store.text("signed_in") == "yes") }
     var dark by remember { mutableStateOf(store.text("dark", "yes") == "yes") }
-    var tab by rememberSaveable { mutableIntStateOf(5) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { if (tab == 5) tab = 0 }
     var myChannels by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
     var settingsReturnTab by rememberSaveable { mutableIntStateOf(0) }
@@ -228,7 +230,7 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
                 if (!CallSessionManager.hasActiveCall()) {
                     activeChat = null
                     settingsPage = SettingsPage.UPDATES
-                    settingsReturnTab = tab
+                    if (tab != 2) settingsReturnTab = tab
                     tab = 2
                 }
                 onNotificationHandled()
@@ -318,16 +320,36 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
         appScope.launch { AuthClient(context, directory).logout(); activeChat = null; signedIn = false; securingAccount = false; tab = 0 }
     }
     val scheme = if (dark) darkColorScheme(
-        primary = SalomAccent, onPrimary = Color(0xFF1C2026), primaryContainer = Color(0xFF414854),
-        onPrimaryContainer = Color(0xFFF4F5F8), background = Color(0xFF15181D),
-        surface = Color(0xFF20242A), surfaceVariant = Color(0xFF30353D), onSurface = Color(0xFFF1F2F5),
-        onSurfaceVariant = Color(0xFFBEC4CD), secondaryContainer = Color(0xFF333A44),
-        outline = Color(0xFF626A76), outlineVariant = Color(0xFF3C424C)
+        primary = SalomAccent, onPrimary = Color(0xFF191919), primaryContainer = Color(0xFF3D3D3D),
+        onPrimaryContainer = Color(0xFFF5F5F5), background = Color(0xFF151515),
+        surface = Color(0xFF222222), surfaceVariant = Color(0xFF333333), onSurface = Color(0xFFF2F2F2),
+        onSurfaceVariant = Color(0xFFC1C1C1),
+        secondary = Color(0xFFD0D0D0), onSecondary = Color(0xFF252525),
+        secondaryContainer = Color(0xFF363636), onSecondaryContainer = Color(0xFFF2F2F2),
+        tertiary = Color(0xFFC0C0C0), onTertiary = Color(0xFF242424),
+        tertiaryContainer = Color(0xFF393939), onTertiaryContainer = Color(0xFFF0F0F0),
+        inversePrimary = Color(0xFF393939), inverseSurface = Color(0xFFE7E7E7),
+        inverseOnSurface = Color(0xFF262626), surfaceTint = SalomAccent,
+        surfaceDim = Color(0xFF151515), surfaceBright = Color(0xFF393939),
+        surfaceContainerLowest = Color(0xFF101010), surfaceContainerLow = Color(0xFF1D1D1D),
+        surfaceContainer = Color(0xFF242424), surfaceContainerHigh = Color(0xFF2C2C2C),
+        surfaceContainerHighest = Color(0xFF343434),
+        outline = Color(0xFF737373), outlineVariant = Color(0xFF404040)
     ) else lightColorScheme(
-        primary = Color(0xFF434E5D), onPrimary = Color.White, primaryContainer = Color(0xFFDFE4EB),
-        onPrimaryContainer = Ink, background = Soft, surface = Color(0xFFFCFCFD),
-        surfaceVariant = Color(0xFFE6E9EE), onSurface = Ink, onSurfaceVariant = Color(0xFF505C6B),
-        secondaryContainer = Color(0xFFE0E4EA), outline = Color(0xFF6D7785), outlineVariant = Color(0xFFC9CFD7)
+        primary = Color(0xFF343434), onPrimary = Color.White, primaryContainer = Color(0xFFE3E3E3),
+        onPrimaryContainer = Ink, background = Soft, surface = Color(0xFFFCFCFC),
+        surfaceVariant = Color(0xFFEAEAEA), onSurface = Ink, onSurfaceVariant = Color(0xFF555555),
+        secondary = Color(0xFF505050), onSecondary = Color.White,
+        secondaryContainer = Color(0xFFE3E3E3), onSecondaryContainer = Ink,
+        tertiary = Color(0xFF595959), onTertiary = Color.White,
+        tertiaryContainer = Color(0xFFE6E6E6), onTertiaryContainer = Ink,
+        inversePrimary = SalomAccent, inverseSurface = Color(0xFF282828),
+        inverseOnSurface = Color(0xFFF4F4F4), surfaceTint = Color(0xFF343434),
+        surfaceDim = Color(0xFFDADADA), surfaceBright = Color(0xFFFCFCFC),
+        surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F5F5),
+        surfaceContainer = Color(0xFFF0F0F0), surfaceContainerHigh = Color(0xFFEAEAEA),
+        surfaceContainerHighest = Color(0xFFE3E3E3),
+        outline = Color(0xFF747474), outlineVariant = Color(0xFFD1D1D1)
     )
     SideEffect {
         store.prefs.edit().putString("active_peer_id", activeChat?.id?.takeUnless { it == "saved" }).apply()
@@ -349,7 +371,7 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
         extraLarge = RoundedCornerShape(32.dp),
     )
     MaterialTheme(colorScheme = scheme, shapes = shapes, typography = Typography()) {
-        Surface(Modifier.fillMaxSize(), color = scheme.background) {
+            Surface(Modifier.fillMaxSize(), color = scheme.background) {
             Box(Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding()) {
             if (!signedIn || securingAccount) {
@@ -365,15 +387,15 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
                     }) { activeChat = null }
                 }
             } else {
-                val tabs = listOf(5 to "Главная", 0 to "Чаты", 4 to "Каналы", 3 to "Профиль")
+                val tabs = listOf(0 to "Чаты", 4 to "Каналы", 2 to "Настройки", 3 to "Профиль")
                 Scaffold(containerColor = scheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        val shell = RoundedCornerShape(22.dp)
-                        BoxWithConstraints(Modifier.widthIn(max = 460.dp).padding(horizontal = 12.dp, vertical = 4.dp)
+                    Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
+                        val shell = RoundedCornerShape(28.dp)
+                        BoxWithConstraints(Modifier.widthIn(max = 460.dp).padding(horizontal = 10.dp, vertical = 5.dp)
                             .fillMaxWidth().shadow(6.dp, shell).frostedPanel(shell)) {
                             val slot = maxWidth / tabs.size
-                            val selected = tabs.indexOfFirst { it.first == tab }
-                            val indicatorWidth = minOf(74.dp, slot - 8.dp).coerceAtLeast(0.dp)
+                            val selected = tabs.indexOfFirst { it.first == tab || tab == 1 && it.first == 0 }
+                            val indicatorWidth = (slot - 8.dp).coerceAtLeast(0.dp)
                             val indicatorOffset by animateDpAsState(
                                 slot * selected.coerceAtLeast(0) + (slot - indicatorWidth) / 2,
                                 animationSpec = androidx.compose.animation.core.spring(dampingRatio = .82f, stiffness = 420f),
@@ -381,27 +403,35 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
                             val indicatorColor by animateColorAsState(
                                 if (selected >= 0) scheme.primary.copy(alpha = .22f) else Color.Transparent,
                                 animationSpec = tween(180), label = "tabIndicatorColor")
-                            Box(Modifier.offset(x = indicatorOffset, y = 4.dp).size(indicatorWidth, 40.dp)
-                                .background(indicatorColor, RoundedCornerShape(16.dp)))
+                            Box(Modifier.align(Alignment.CenterStart).offset(x = indicatorOffset).size(indicatorWidth, 54.dp)
+                                .background(indicatorColor, RoundedCornerShape(22.dp)))
                             Row(Modifier.fillMaxWidth().selectableGroup()) {
                                 tabs.forEach { (index, title) ->
                                     val interaction = remember { MutableInteractionSource() }
                                     val pressed by interaction.collectIsPressedAsState()
                                     val touchScale by animateFloatAsState(if (pressed) .86f else 1f, tween(150), label = "tabTouch")
-                                    Column(Modifier.weight(1f).heightIn(min = 48.dp)
-                                        .selectable(selected = tab == index, role = Role.Tab, interactionSource = interaction,
+                                    val isSelected = tab == index || (tab == 1 && index == 0)
+                                    val selectedScale by animateFloatAsState(if (isSelected) 1.1f else 1f, tween(200), label = "tabSelectedScale")
+                                    Column(Modifier.weight(1f).heightIn(min = 64.dp)
+                                        .selectable(selected = isSelected, role = Role.Tab, interactionSource = interaction,
                                             indication = LocalIndication.current, onClick = {
-                                            if (index == 4 || index == 5) myChannels = false
+                                            if (index == 4) myChannels = false
+                                            if (index == 2) {
+                                                if (tab != 2) settingsReturnTab = tab
+                                                settingsPage = SettingsPage.MENU
+                                            }
                                             tab = index
-                                        }).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                        }).padding(horizontal = 2.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center) {
                                         val tint by animateColorAsState(
-                                            if (tab == index) scheme.primary else scheme.onSurfaceVariant,
+                                            if (isSelected) scheme.primary else scheme.onSurfaceVariant,
                                             animationSpec = tween(180), label = "tabTint")
-                                        Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
-                                            NavIcon(index, tint, Modifier.size(20.dp).graphicsLayer { scaleX = touchScale; scaleY = touchScale })
+                                        Box(Modifier.height(29.dp), contentAlignment = Alignment.Center) {
+                                            NavIcon(if (index == 0) 5 else index, tint,
+                                                Modifier.size(25.dp).graphicsLayer { scaleX = touchScale * selectedScale; scaleY = touchScale * selectedScale })
                                         }
-                                        Text(title, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
+                                        Text(title, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
                                     }
                                 }
                             }
@@ -432,12 +462,17 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
                                 TextButton(onClick = { tab = 0 }) { Text("Назад") }
                                 Box(Modifier.weight(1f)) { PhoneContacts(context, accounts, openAccount) }
                             }
-                            4, 5 -> ChannelScreen(directory, dark, myChannels, visible = tab == page, home = page == 5, onChats = { tab = 0 }) {
+                            4 -> ChannelScreen(directory, dark, myChannels, visible = tab == page) {
                                 tab = if (myChannels) 3 else 0
                                 myChannels = false
                             }
-                            2 -> Settings(updater, store, profileVersion, dark, changeTheme, settingsPage,
+                            2 -> Settings(updater, store, directory, profileVersion, dark, changeTheme,
+                                lightWallpaper, darkWallpaper,
+                                { lightWallpaper = it; store.save("chat_wallpaper_light", it) },
+                                { darkWallpaper = it; store.save("chat_wallpaper_dark", it) },
+                                settingsPage,
                                 onPage = { settingsPage = it }, onExit = { tab = settingsReturnTab }, onProfile = { tab = 3 },
+                                onVerify = { securingAccount = true },
                                 active = tab == 2)
                             else -> Profile(store, profileVersion, directory, directoryError, dark, changeTheme,
                                 onSettings = { settingsPage = SettingsPage.MENU; settingsReturnTab = 3; tab = 2 },
@@ -482,7 +517,6 @@ internal fun Avatar(person: Person, size: Int = 46) {
 
 internal fun chatListTime(seconds: Long, nowSeconds: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String {
     if (seconds !in 1L..253_402_300_799L) return ""
-    if (nowSeconds - seconds in 0L until 300L) return "недавно"
     val calendar = java.util.GregorianCalendar(zone).apply { timeInMillis = nowSeconds * 1_000 }
     val year = calendar.get(java.util.Calendar.YEAR)
     val day = calendar.get(java.util.Calendar.DAY_OF_YEAR)
@@ -546,8 +580,7 @@ private fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, 
             CompactSearch(search, { search = it }, "Имя, username или номер")
             Spacer(Modifier.height(6.dp))
             if (search.isEmpty()) GroupsBar(directory, { creatingGroup = true }, { activeGroup = it })
-            val preview = remember { store.messages("saved").lastOrNull()?.let { it.text.ifBlank { it.attachment?.name.orEmpty() } } ?: savedPerson.preview }
-            val visible = listOf(savedPerson)
+            val lastSaved = remember { store.messages("saved").lastOrNull() }
             if (search.isNotBlank()) {
                 var searchKind by remember { mutableStateOf("people") }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -558,42 +591,18 @@ private fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, 
                 else MessageSearchResults(directory, search, onOpenAccount)
             } else LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
                 inboxError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) } }
-                items(visible, key = { it.id }, contentType = { "chat" }) { person ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 57.dp).clickable { onOpen(person) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(person, size = 40)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(person.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Text(preview, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
+                item(key = "saved", contentType = "chat") {
+                    val preview = lastSaved?.let { it.text.ifBlank { it.attachment?.name.orEmpty() } } ?: savedPerson.preview
+                    InboxChatRow(savedPerson, preview, chatListTime(lastSaved?.savedAt ?: 0, nowSeconds),
+                        onClick = { onOpen(savedPerson) })
                 }
-                items(remoteChats, key = { it.account.id }, contentType = { "remote_chat" }) { conversation ->
+                items(remoteChats, key = { it.account.id }, contentType = { "chat" }) { conversation ->
                     val account = conversation.account
-                    Row(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).fillMaxWidth().heightIn(min = 57.dp)
-                        .clickable { onOpenAccount(account) }.padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Avatar(Person(account.id, account.name, account.name.take(1).uppercase(), SalomAccent, "", account.username, account.avatarUrl), size = 40)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(account.name, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (conversation.lastMessageAt > 0) Text(
-                                    chatListTime(conversation.lastMessageAt, nowSeconds), Modifier.padding(start = 6.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1
-                                )
-                            }
-                            Text(conversation.lastText, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
-                        }
-                        if (conversation.unreadCount > 0) Box(Modifier.padding(start = 8.dp).clip(CircleShape).background(SalomAccent).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                            Text(if (conversation.unreadCount > 99) "99+" else conversation.unreadCount.toString(), color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    val person = Person(account.id, account.name, account.name.take(1).uppercase(), SalomAccent,
+                        "", account.username, account.avatarUrl)
+                    InboxChatRow(person, conversation.lastText, chatListTime(conversation.lastMessageAt, nowSeconds),
+                        conversation.unreadCount, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                        onClick = { onOpenAccount(account) })
                 }
                 if (search.isEmpty() && remoteChats.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -609,6 +618,36 @@ private fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, 
             .semantics { contentDescription = "Контакты" }) { NavIcon(1, Ink) }
     }
     if (creatingGroup) GroupCreateDialog(directory, { created -> creatingGroup = false; activeGroup = created }, { creatingGroup = false })
+}
+
+@Composable
+private fun InboxChatRow(
+    person: Person, preview: String, timestamp: String, unread: Int = 0,
+    modifier: Modifier = Modifier, onClick: () -> Unit,
+) {
+    Row(modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(person, size = 46)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(person.name, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(preview, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (timestamp.isNotEmpty() || unread > 0) {
+            Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (timestamp.isNotEmpty()) Text(timestamp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp, maxLines = 1, softWrap = false)
+                if (unread > 0) Box(Modifier.clip(CircleShape).background(SalomAccent)
+                    .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(if (unread > 99) "99+" else unread.toString(), color = Ink, fontSize = 10.sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -788,7 +827,7 @@ private fun Profile(store: Store, version: Int, directory: DirectoryClient, sync
                     ProfileDivider()
                     ProfileAction("Аккаунт", "person", onClick = { showAccount = true })
                     ProfileDivider()
-                    ProfileAction("Мои каналы", "info", onClick = onChannels)
+                    ProfileAction("Мои каналы", "channels", onClick = onChannels)
                     ProfileDivider()
                     ProfileAction("Настройки", "settings", onClick = onSettings)
                     ProfileDivider()
@@ -867,13 +906,14 @@ private fun ProfileAction(
     icon: String,
     color: Color = MaterialTheme.colorScheme.onSurface,
     checked: Boolean? = null,
+    minHeight: Int = 58,
     onClick: () -> Unit,
     trailing: @Composable (() -> Unit)? = null
 ) {
     val action = if (checked == null) Modifier.clickable(role = Role.Button, onClick = onClick)
         else Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 58.dp).then(action).padding(horizontal = 16.dp, vertical = 7.dp),
+        Modifier.fillMaxWidth().heightIn(min = minHeight.dp).then(action).padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -894,6 +934,10 @@ private fun ProfileDivider() = HorizontalDivider(
 private fun ProfileIcon(icon: String, color: Color) {
     if (icon == "person" || icon == "settings") {
         NavIcon(if (icon == "person") 3 else 2, color)
+        return
+    }
+    if (icon == "channels") {
+        NavIcon(4, color)
         return
     }
     Canvas(Modifier.size(24.dp)) {
@@ -936,6 +980,31 @@ private fun ProfileIcon(icon: String, color: Color) {
                     start(4f, 5f); point(20f, 5f); point(20f, 19f); point(4f, 19f); close()
                     start(4f, 16f); point(9f, 11f); point(13f, 15f); point(16f, 12f); point(20f, 16f)
                 }
+                "privacy" -> {
+                    start(5f, 10f); point(19f, 10f); point(19f, 21f); point(5f, 21f); close()
+                    start(8f, 10f); point(8f, 7f)
+                    cubicTo(8f * u, 2f * u, 16f * u, 2f * u, 16f * u, 7f * u)
+                    point(16f, 10f)
+                    start(12f, 15f); point(12f, 17f)
+                }
+                "storage" -> {
+                    start(4f, 6f); point(10f, 6f); point(12f, 9f); point(20f, 9f)
+                    point(20f, 19f); point(4f, 19f); close()
+                }
+                "devices" -> {
+                    start(3f, 4f); point(21f, 4f); point(21f, 16f); point(3f, 16f); close()
+                    start(12f, 16f); point(12f, 20f)
+                    start(8f, 20f); point(16f, 20f)
+                }
+                "linked" -> {
+                    start(10f, 8f); point(14f, 4f)
+                    cubicTo(18f * u, 0f, 24f * u, 6f * u, 20f * u, 10f * u)
+                    point(16f, 14f)
+                    start(8f, 10f); point(4f, 14f)
+                    cubicTo(0f, 18f * u, 6f * u, 24f * u, 10f * u, 20f * u)
+                    point(14f, 16f)
+                    start(9f, 15f); point(15f, 9f)
+                }
                 else -> { start(9f, 7f); point(14f, 12f); point(9f, 17f) }
             }
         }
@@ -954,16 +1023,21 @@ private fun LogoutConfirmation(onDismiss: () -> Unit, onLogout: () -> Unit) {
     )
 }
 
-private enum class SettingsPage(val title: String) {
-    MENU("Настройки"), UPDATES("Обновить приложение"),
-    NOTIFICATIONS("Уведомления"), ABOUT("О приложении")
+private enum class SettingsPage(val title: String, val icon: String = "") {
+    MENU("Настройки"), ACCOUNT("Аккаунт", "person"), PRIVACY("Конфиденциальность", "privacy"),
+    NOTIFICATIONS("Уведомления", "bell"), STORAGE("Данные и память", "storage"),
+    APPEARANCE("Оформление", "moon"), DEVICES("Устройства", "devices"),
+    LINKED("Связанные аккаунты", "linked"), UPDATES("Обновить приложение", "update"),
+    ABOUT("О приложении", "info")
 }
 
 @Composable
 private fun Settings(
-    updater: AppUpdater, store: Store, profileVersion: Int, dark: Boolean, onDark: (Boolean) -> Unit,
+    updater: AppUpdater, store: Store, directory: DirectoryClient, profileVersion: Int, dark: Boolean, onDark: (Boolean) -> Unit,
+    lightWallpaper: String, darkWallpaper: String,
+    onLightWallpaperChange: (String) -> Unit, onDarkWallpaperChange: (String) -> Unit,
     page: SettingsPage, onPage: (SettingsPage) -> Unit, onExit: () -> Unit, onProfile: () -> Unit,
-    active: Boolean
+    onVerify: () -> Unit, active: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -972,22 +1046,52 @@ private fun Settings(
     var privatePreview by remember {
         mutableStateOf(store.prefs.getBoolean("private_notification_preview", false))
     }
+    val changePrivatePreview: (Boolean) -> Unit = {
+        privatePreview = it
+        store.prefs.edit().putBoolean("private_notification_preview", it).apply()
+    }
+    var showOnline by remember { mutableStateOf(store.prefs.getBoolean("privacy_show_online", true)) }
+    var profileVisible by remember { mutableStateOf(store.prefs.getBoolean("privacy_profile_visible", true)) }
+    var contactsVisible by remember { mutableStateOf(store.prefs.getBoolean("privacy_contacts_visible", false)) }
+    fun storePrivacy(key: String, value: Boolean) { store.prefs.edit().putBoolean(key, value).apply() }
     val goBack = { if (page == SettingsPage.MENU) onExit() else onPage(SettingsPage.MENU) }
     BackHandler(enabled = active, onBack = goBack)
     val updateStatus by updater.status.collectAsState()
+    val menuScroll = rememberScrollState()
+    var systemSettingsError by remember(page) { mutableStateOf(false) }
+    val hasUpdate = updateStatus is UpdateStatus.Available || updateStatus is UpdateStatus.Ready
+    fun openAndroidSettings(notifications: Boolean) {
+        val intent = if (notifications && android.os.Build.VERSION.SDK_INT >= 26) {
+            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", context.packageName, null))
+        }
+        systemSettingsError = try {
+            context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            false
+        } catch (_: android.content.ActivityNotFoundException) {
+            true
+        }
+    }
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().background(colors.surface).heightIn(min = 56.dp).padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp)) {
             Text(page.title, Modifier.align(Alignment.Center).padding(horizontal = 60.dp),
                 textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            IconButton(onClick = goBack, modifier = Modifier.align(Alignment.CenterStart).padding(start = 6.dp)
+            IconButton(onClick = goBack, modifier = Modifier.align(Alignment.CenterStart)
                 .semantics { contentDescription = "Назад" }) {
-                ProfileIcon("back", colors.onSurface)
+                Box(Modifier.size(38.dp).frostedPanel(RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
+                    ProfileIcon("back", colors.onSurface)
+                }
             }
         }
         key(page) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val scroll = if (page == SettingsPage.MENU) menuScroll else rememberScrollState()
+            Column(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scroll)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (page) {
                     SettingsPage.MENU -> {
                         val person = remember(profileVersion) {
@@ -995,9 +1099,9 @@ private fun Settings(
                             Person("settings-profile", name, name.take(1).uppercase(), SalomAccent, "",
                                 username = store.text("username").trim().trimStart('@'), avatarUrl = store.text("avatar_url"))
                         }
-                        Row(Modifier.fillMaxWidth().background(colors.surface)
+                        Row(Modifier.fillMaxWidth().frostedPanel(RoundedCornerShape(20.dp))
                             .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile)
-                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                            .padding(horizontal = 15.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Avatar(person, 54)
                             Column(Modifier.weight(1f)) {
@@ -1008,52 +1112,84 @@ private fun Settings(
                             }
                             ProfileIcon("chevron", colors.onSurfaceVariant)
                         }
-                        SettingsGroup {
-                            ProfileAction(SettingsPage.NOTIFICATIONS.title, "bell", onClick = { onPage(SettingsPage.NOTIFICATIONS) })
-                            ProfileDivider()
-                            SettingsSwitch("Тёмная тема", "moon", dark, onDark)
-                            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                                ProfileDivider()
-                                SettingsSwitch("Сохранять свои фото из чатов", "photo", autoSave) {
-                                    autoSave = it
-                                    photos.autoSave = it
-                                }
-                            }
+                        SettingsLinks(SettingsPage.ACCOUNT, SettingsPage.PRIVACY, SettingsPage.NOTIFICATIONS,
+                            SettingsPage.STORAGE, SettingsPage.APPEARANCE, onPage = onPage)
+                        SettingsLinks(SettingsPage.DEVICES, SettingsPage.LINKED, onPage = onPage)
+                        SettingsLinks(SettingsPage.UPDATES, SettingsPage.ABOUT, updateAvailable = hasUpdate, onPage = onPage)
+                    }
+                    SettingsPage.ACCOUNT, SettingsPage.DEVICES, SettingsPage.LINKED -> SettingsGroup {
+                        val section = when (page) {
+                            SettingsPage.DEVICES -> AccountSection.DEVICES
+                            SettingsPage.LINKED -> AccountSection.LINKED
+                            else -> AccountSection.SIGN_IN
                         }
-                        SettingsGroup {
-                            val accent = when (updateStatus) {
-                                is UpdateStatus.Available, is UpdateStatus.Ready -> if (dark) SalomAccent else MaterialTheme.colorScheme.primary
-                                else -> colors.onSurface
-                            }
-                            ProfileAction(SettingsPage.UPDATES.title, "update", color = accent, onClick = { onPage(SettingsPage.UPDATES) })
-                            ProfileDivider()
-                            ProfileAction(SettingsPage.ABOUT.title, "info", onClick = { onPage(SettingsPage.ABOUT) })
+                        Box(Modifier.padding(16.dp)) {
+                            AccountSecurityContent(directory, section, onVerify)
                         }
+                    }
+                    SettingsPage.PRIVACY -> SettingsGroup {
+                        SettingsSwitch("Скрывать текст уведомлений", "privacy", privatePreview, changePrivatePreview)
+                        ProfileDivider()
+                        SettingsSwitch("Показывать статус «в сети»", "devices", showOnline) { showOnline = it; storePrivacy("privacy_show_online", it) }
+                        SettingsSwitch("Показывать профиль в поиске", "person", profileVisible) { profileVisible = it; storePrivacy("privacy_profile_visible", it) }
+                        SettingsSwitch("Показывать контакты другим", "linked", contactsVisible) { contactsVisible = it; storePrivacy("privacy_contacts_visible", it) }
                     }
                     SettingsPage.NOTIFICATIONS -> SettingsGroup {
-                        SettingsSwitch("Скрывать текст уведомлений", "bell", privatePreview) {
-                            privatePreview = it
-                            store.prefs.edit().putBoolean("private_notification_preview", it).apply()
+                        ProfileAction("Настройки уведомлений Android", "bell", minHeight = 50,
+                            onClick = { openAndroidSettings(notifications = true) })
+                        ProfileDivider()
+                        SettingsSwitch("Скрывать текст уведомлений", "privacy", privatePreview, changePrivatePreview)
+                    }
+                    SettingsPage.STORAGE -> SettingsGroup {
+                        if (android.os.Build.VERSION.SDK_INT >= 29) {
+                            SettingsSwitch("Сохранять свои фото из чатов", "photo", autoSave) {
+                                autoSave = it
+                                photos.autoSave = it
+                            }
+                            ProfileDivider()
+                        }
+                        ProfileAction("Открыть сведения о приложении в Android", "storage", minHeight = 50,
+                            onClick = { openAndroidSettings(notifications = false) })
+                    }
+                    SettingsPage.APPEARANCE -> SettingsGroup {
+                        Text("Тема", fontSize = 12.sp, color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ThemePreviewCard("Светлая", darkTheme = false, selected = !dark) { onDark(false) }
+                            ThemePreviewCard("Тёмная", darkTheme = true, selected = dark) { onDark(true) }
                         }
                         ProfileDivider()
-                        ProfileAction("Настройки уведомлений Android", "settings", onClick = {
-                            val intent = if (android.os.Build.VERSION.SDK_INT >= 26) {
-                                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            } else {
-                                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.parse("package:${context.packageName}"))
+                        Text("Обои · светлая тема", fontSize = 12.sp, color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            chatWallpaperChoices.forEach { (id, name) ->
+                                WallpaperChoice(id, name, darkTheme = false, selected = lightWallpaper == id) { onLightWallpaperChange(id) }
                             }
-                            context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                        })
+                        }
+                        Text("Обои · тёмная тема", fontSize = 12.sp, color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            chatWallpaperChoices.forEach { (id, name) ->
+                                WallpaperChoice(id, name, darkTheme = true, selected = darkWallpaper == id) { onDarkWallpaperChange(id) }
+                            }
+                        }
                     }
-                    SettingsPage.UPDATES -> UpdateCard(updater)
+                    SettingsPage.UPDATES -> SettingsGroup {
+                        UpdateCard(updater)
+                    }
                     SettingsPage.ABOUT -> SettingsGroup {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text("Салом", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                             Text("Версия ${updater.installedDisplayVersion}", fontSize = 14.sp, color = colors.onSurfaceVariant)
                         }
                     }
+                }
+                if (systemSettingsError) {
+                    Text("Не удалось открыть системные настройки Android.", color = colors.error,
+                        modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }
         }
@@ -1062,15 +1198,69 @@ private fun Settings(
 
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface), content = content)
+    Column(Modifier.fillMaxWidth().frostedPanel(RoundedCornerShape(18.dp)).padding(vertical = 3.dp),
+        content = content)
+}
+
+@Composable
+private fun SettingsLinks(vararg pages: SettingsPage, updateAvailable: Boolean = false, onPage: (SettingsPage) -> Unit) {
+    SettingsGroup {
+        pages.forEachIndexed { index, page ->
+            if (index > 0) ProfileDivider()
+            ProfileAction(page.title, page.icon, minHeight = 49, onClick = { onPage(page) },
+                trailing = if (page == SettingsPage.UPDATES && updateAvailable) {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Доступно", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                            ProfileIcon("chevron", MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else null)
+        }
+    }
 }
 
 @Composable
 private fun SettingsSwitch(title: String, icon: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    ProfileAction(title, icon, checked = checked, onClick = { onCheckedChange(!checked) }, trailing = {
+    ProfileAction(title, icon, checked = checked, minHeight = 50, onClick = { onCheckedChange(!checked) }, trailing = {
         Switch(checked = checked, onCheckedChange = null,
             colors = SwitchDefaults.colors(checkedTrackColor = SalomAccent, checkedThumbColor = Ink))
     })
+}
+
+@Composable
+private fun RowScope.ThemePreviewCard(title: String, darkTheme: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    val bg = if (darkTheme) Color(0xFF151515) else Color(0xFFF2F2F2)
+    val fg = if (darkTheme) Color(0xFFF2F2F2) else Ink
+    Column(
+        Modifier.weight(1f).clip(shape).background(bg).clickable(onClick = onClick)
+            .then(if (selected) Modifier.border(2.dp, colors.primary, shape) else Modifier)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(56.dp).frostedPanel(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Text("Aa", color = fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text("$title ${if (selected) "✓" else ""}", color = if (selected) colors.primary else fg,
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun WallpaperChoice(id: String, name: String, darkTheme: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(11.dp)
+    Column(Modifier.width(92.dp).clip(shape).clickable(onClick = onClick).padding(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(80.dp).clip(shape).salomWallpaper(id, darkTheme)
+            .then(if (selected) Modifier.border(2.dp, colors.primary, shape) else Modifier))
+        Text(if (selected) "$name ✓" else name, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp),
+            textAlign = TextAlign.Center, color = if (selected) colors.primary else colors.onSurface,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 

@@ -10,6 +10,7 @@ public partial class IncomingCallPrompt : Window
     private readonly DispatcherTimer _expiry;
     private SoundPlayer? _ringer;
     private Stream? _ringStream;
+    private readonly TaskCompletionSource<bool> _answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal bool Expired { get; private set; }
     internal bool AnswerWithVideo { get; private set; }
 
@@ -28,8 +29,17 @@ public partial class IncomingCallPrompt : Window
             _expiry.Start();
             if (ring) StartRinging();
         };
-        Closed += (_, _) => { _expiry.Stop(); StopRinging(); };
+        Closed += (_, _) => { _expiry.Stop(); StopRinging(); _answer.TrySetResult(false); };
     }
+
+    internal Task<bool> ShowAsync()
+    {
+        Show();
+        Activate();
+        return _answer.Task;
+    }
+
+    private void Decline_Click(object sender, RoutedEventArgs e) => Close();
 
     private void StartRinging()
     {
@@ -74,6 +84,7 @@ public partial class IncomingCallPrompt : Window
     private void Accept_Click(object sender, RoutedEventArgs e)
     {
         StopRinging();
-        DialogResult = true;
+        _answer.TrySetResult(true);
+        Close();
     }
 }

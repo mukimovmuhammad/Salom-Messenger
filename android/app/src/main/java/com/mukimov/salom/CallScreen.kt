@@ -56,7 +56,7 @@ internal fun CallScreen(
     showVideo: Boolean, muted: Boolean, speaker: Boolean, camera: Boolean,
     actions: CallScreenActions
 ) {
-    val panel = Color(0xDB25242A)
+    val panel = Color(0xDB262626)
     var controlsVisible by remember { mutableStateOf(true) }
     var remoteHasFrame by remember(engine) { mutableStateOf(false) }
     val canHide = showVideo && actions.answer == null && duration != null
@@ -67,7 +67,7 @@ internal fun CallScreen(
             dismissOnBackPress = actions.minimize != null, decorFitsSystemWindows = false)
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color(0xFF262B33), Color(0xFF16191D), Color(0xFF1C2026)
+            Color(0xFF2B2B2B), Color(0xFF181818), Color(0xFF191919)
         )))) {
             val avatarSize = minOf(150.dp, maxHeight / 3, maxWidth / 2).value.toInt().coerceAtLeast(1)
             if (showVideo && engine != null) {
@@ -81,7 +81,7 @@ internal fun CallScreen(
             }
             if (!showVideo || !remoteHasFrame) {
                 Box(Modifier.align(Alignment.Center).clip(CircleShape)
-                    .background(Color(0xFF303640)).padding(8.dp)) {
+                    .background(Color(0xFF353535)).padding(8.dp)) {
                     Avatar(person, avatarSize)
                 }
             }
@@ -92,8 +92,8 @@ internal fun CallScreen(
             }
             if (showControls) {
                 if (remoteHasFrame && showVideo) Box(Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0f to Color(0xBF100F16), .28f to Color.Transparent,
-                        .68f to Color.Transparent, 1f to Color(0xD9100F16))))
+                    Brush.verticalGradient(0f to Color(0xBF121212), .28f to Color.Transparent,
+                        .68f to Color.Transparent, 1f to Color(0xD9121212))))
                 Box(Modifier.fillMaxWidth().align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -108,7 +108,7 @@ internal fun CallScreen(
                         Text(person.name, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         duration?.let { Text(it, color = SalomAccent, fontSize = 16.sp) }
-                        Text(status, color = Color(0xFFE0DDE5), fontSize = 13.sp, textAlign = TextAlign.Center)
+                        Text(status, color = Color(0xFFE1E1E1), fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
             } else if (status.startsWith("Восстанавливаем")) {
@@ -125,7 +125,7 @@ internal fun CallScreen(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 10.dp, vertical = 14.dp)
                     .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xEA272D35))
+                    .background(Color(0xEA2E2E2E))
                     .padding(horizontal = 9.dp, vertical = 7.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (actions.answer != null) {

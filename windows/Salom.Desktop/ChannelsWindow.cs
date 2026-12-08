@@ -20,9 +20,9 @@ internal sealed class ChannelsWindow : Window
 {
     private static readonly (string Id, string Label)[] Categories =
         [("", "Все"), ("news", "Новости"), ("music", "Музыка"), ("movies", "Кино"), ("games", "Игры"), ("other", "Другое")];
-    private static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(244, 237, 255));
-    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(189, 163, 255));
-    private static readonly Brush Card = new SolidColorBrush(Color.FromRgb(37, 29, 53));
+    private static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(242, 242, 242));
+    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(218, 218, 218));
+    private static readonly Brush Card = new SolidColorBrush(Color.FromRgb(42, 42, 42));
     private readonly DesktopClient _client;
     private readonly PhotoCache _files;
     private readonly StackPanel _body = new();
@@ -46,12 +46,14 @@ internal sealed class ChannelsWindow : Window
         _files = new PhotoCache(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SALOM", "ChannelFiles"), client.DownloadChannelFileAsync);
         Title = "Салом · Каналы";
+        Icon = System.Windows.Media.Imaging.BitmapFrame.Create(
+            new Uri("pack://application:,,,/assets/salom.ico", UriKind.Absolute));
         Width = 665;
         Height = 720;
         MinWidth = 435;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.FromRgb(19, 16, 28));
+        Background = new SolidColorBrush(Color.FromRgb(20, 20, 20));
         Foreground = Ink;
         var layout = new DockPanel { Margin = new Thickness(20) };
         var top = new StackPanel();

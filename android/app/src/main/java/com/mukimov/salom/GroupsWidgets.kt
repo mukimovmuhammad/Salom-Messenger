@@ -229,7 +229,7 @@ private fun GroupBubble(message: GroupMessage, directory: DirectoryClient, group
                         replyTo: () -> Unit, onEdit: (String) -> Unit, onDelete: () -> Unit,
                         onReact: (String) -> Unit, onPin: () -> Unit) {
     val dark = MaterialTheme.colorScheme.background.red < .5f
-    val bubbleColor = if (message.mine) (if (dark) Color(0xFF382655) else Color(0xFFEDE1FF)) else (if (dark) Color(0xFF251F31) else Color.White)
+    val bubbleColor = if (message.mine) (if (dark) Color(0xFF383838) else Color(0xFFE8E8E8)) else (if (dark) Color(0xFF242424) else Color.White)
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
         Box {

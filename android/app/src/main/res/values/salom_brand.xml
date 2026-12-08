@@ -1,5 +1,6 @@
 <resources>
-    <color name="salom_accent">#B89CFF</color>
-    <color name="salom_launcher_bg">#17101F</color>
-    <color name="salom_launcher_halo">#33204D</color>
+    <color name="salom_accent">#E0E0E0</color>
+    <color name="salom_icon_ink">#1B2127</color>
+    <color name="salom_launcher_bg">#171717</color>
+    <color name="salom_launcher_halo">#303030</color>
 </resources>

@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.dp
 internal val chatWallpaperChoices = listOf("mountains" to "Горы", "fog" to "Туман", "texture" to "Текстура")
 
 internal fun Modifier.salomWallpaper(id: String, dark: Boolean) = drawWithCache {
-    val sky = if (dark) Color(0xFF181C23) else Color(0xFFF3F5F7)
-    val horizon = if (dark) Color(0xFF424A55) else Color(0xFFC8D0D8)
-    val mist = if (dark) Color(0xFF8391A0) else Color.White
-    val ridge = if (dark) Color(0xFF171B22) else Color(0xFFADB8C3)
+    val sky = if (dark) Color(0xFF1C1C1C) else Color(0xFFF5F5F5)
+    val horizon = if (dark) Color(0xFF494949) else Color(0xFFCECECE)
+    val mist = if (dark) Color(0xFF909090) else Color.White
+    val ridge = if (dark) Color(0xFF191919) else Color(0xFFB8B8B8)
     val diagonal = Brush.linearGradient(listOf(sky, horizon, sky), end = Offset(size.width, size.height))
     val clouds = listOf(Offset(.18f, .26f), Offset(.76f, .48f), Offset(.26f, .64f)).mapIndexed { index, center ->
         Brush.radialGradient(listOf(mist.copy(alpha = if (dark) .28f else .65f), Color.Transparent),

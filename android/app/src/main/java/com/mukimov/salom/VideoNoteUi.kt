@@ -42,11 +42,11 @@ internal fun VideoNotePreview(capture: VideoNoteCapture, owner: LifecycleOwner, 
             delay(100)
         }
     }
-    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 72.dp),
+    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 56.dp),
         contentAlignment = Alignment.Center) {
-    val diameter = minOf(286.dp, maxWidth, (maxHeight - 38.dp).coerceAtLeast(0.dp))
+    val diameter = minOf(236.dp, maxWidth, (maxHeight - 48.dp).coerceAtLeast(0.dp))
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(diameter).clip(CircleShape).background(Color(0xFF252A32)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(diameter).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
             key(capture) {
                 AndroidView(factory = { context ->
                     PreviewView(context).apply {
@@ -66,8 +66,8 @@ internal fun VideoNotePreview(capture: VideoNoteCapture, owner: LifecycleOwner, 
                 startedAt == 0L -> "Камера включается"
                 else -> "${audioTime(elapsed)}  ·  ← Отмена"
             },
-            Modifier.padding(top = 8.dp).clip(RoundedCornerShape(15.dp))
-                .background(Color(0xEE252A32)).padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.padding(top = 10.dp).clip(RoundedCornerShape(15.dp))
+                .background(Color(0xEE292929)).padding(horizontal = 12.dp, vertical = 6.dp),
             color = Color.White, fontSize = 12.sp
         )
     }
@@ -96,7 +96,7 @@ internal fun VideoNoteBubble(
     }
     val playing = file
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(148.dp).clip(CircleShape).background(Color(0xFF242831))
+        Box(Modifier.size(148.dp).clip(CircleShape).background(Color(0xFF282828))
             .combinedClickable(role = Role.Button, onLongClick = onLongPress,
                 onClickLabel = if (playing != null) "Остановить видео" else "Воспроизвести видеокружок") {
                 if (playing != null) file = null

@@ -22,11 +22,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val VoiceTimeStyle = TextStyle(fontFeatureSettings = "tnum")
+
+@Composable
+internal fun VoiceRecordingPanel(
+    elapsedMs: Long,
+    levels: List<Int>,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val recordingColor = if (colors.background.red < .5f) Color(0xFFF38E89) else Color(0xFFAF3934)
+    Row(modifier.fillMaxWidth().heightIn(min = 46.dp).padding(end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ChatAction("close", "Отменить запись", compact = true, onClick = onCancel)
+        Box(Modifier.size(7.dp).background(recordingColor, CircleShape))
+        Text(audioTime(elapsedMs), Modifier.padding(start = 6.dp, end = 10.dp), color = colors.onSurface,
+            fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, style = VoiceTimeStyle)
+        Waveform(levels, 1f, colors.primary, Modifier.weight(1f).height(24.dp), live = true)
+        Text("‹ Свайп влево", Modifier.padding(start = 10.dp), fontSize = 11.sp,
+            lineHeight = 14.sp, color = colors.onSurfaceVariant, maxLines = 1)
+    }
+}
 
 @Composable
 internal fun MediaDownloadProgress(progress: Float, color: Color, modifier: Modifier = Modifier) {
@@ -54,10 +78,13 @@ internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color:
     val duration = if (active && player.durationMs > 0) player.durationMs else attachment.durationMs
     val position = if (active) player.positionMs else 0L
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    val voice = attachment.kind == "voice"
+    val elapsedColor = color.copy(alpha = .82f)
+    val trackColor = color.copy(alpha = .68f)
     LaunchedEffect(playing, active) { while (playing && active) { player.tick(); delay(120) } }
-    Column(Modifier.width(232.dp).padding(vertical = 3.dp)) {
+    Column(Modifier.width(232.dp).padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = .12f))
+            Box(Modifier.size(44.dp).clip(CircleShape).background(color.copy(alpha = if (playing) .23f else .14f))
                 .combinedClickable(role = Role.Button, onLongClick = onLongPress,
                     onLongClickLabel = "Действия с сообщением") { scope.launch { player.toggle(attachment) } }
                 .semantics { contentDescription = if (loading) "Загрузка аудио" else if (playing) "Пауза голосового" else "Воспроизвести аудио" }, contentAlignment = Alignment.Center) {
@@ -66,9 +93,26 @@ internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color:
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                if (attachment.kind != "voice") Text(attachment.name, fontSize = 12.sp, lineHeight = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                Waveform(attachment.waveform, fraction, color, Modifier.fillMaxWidth().height(if (attachment.kind == "voice") 30.dp else 20.dp), enabled = active && !loading && duration > 0) { player.seek(it) }
-                Text(if (position > 0) "${audioTime(position)} / ${audioTime(duration)}" else if (duration > 0) audioTime(duration) else "Аудио · ${((attachment.size + 1023)/1024)} КБ", fontSize = 10.sp, lineHeight = 13.sp, color = color.copy(alpha = .65f))
+                if (!voice) Text(attachment.name, fontSize = 12.sp, lineHeight = 16.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                Waveform(
+                    attachment.waveform, fraction, color, Modifier.fillMaxWidth().height(if (voice) 30.dp else 20.dp),
+                    enabled = active && !loading && player.durationMs > 0 && player.error == null,
+                    onSeek = player::seek,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        when {
+                            active && duration > 0 -> audioTime(position)
+                            duration > 0 -> audioTime(duration)
+                            else -> "Аудио · ${(attachment.size + 1023) / 1024} КБ"
+                        },
+                        fontSize = 11.sp, lineHeight = 14.sp, color = elapsedColor, style = VoiceTimeStyle,
+                    )
+                    if (active && duration > 0) {
+                        Text(audioTime(duration), fontSize = 11.sp, lineHeight = 14.sp,
+                            color = trackColor, style = VoiceTimeStyle)
+                    }
+                }
             }
         }
         if (loading) MediaDownloadProgress(player.downloadProgress, color, Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -77,12 +121,41 @@ internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color:
 }
 
 @Composable
-internal fun Waveform(peaks: List<Int>, progress: Float, color: Color, modifier: Modifier, enabled: Boolean = false, onSeek: (Float) -> Unit = {}) {
-    val shownProgress by animateFloatAsState(progress,tween(130,easing=LinearEasing),label="audio-position")
+private fun Waveform(
+    peaks: List<Int>,
+    progress: Float,
+    color: Color,
+    modifier: Modifier,
+    enabled: Boolean = false,
+    live: Boolean = false,
+    onSeek: (Float) -> Unit = {},
+) {
+    val shownProgress by animateFloatAsState(progress, tween(130, easing = LinearEasing), label = "audio-position")
+    val seek by rememberUpdatedState(onSeek)
     Canvas(modifier
         .semantics { if (enabled) { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f); setProgress { onSeek(it); true }; contentDescription = "Перемотка аудио" } }
-        .pointerInput(enabled) { if (enabled) detectTapGestures { onSeek((it.x / size.width).coerceIn(0f,1f)) } }
-        .pointerInput(enabled) { if (enabled) detectHorizontalDragGestures { change, _ -> change.consume(); onSeek((change.position.x / size.width).coerceIn(0f,1f)) } }) {
+        .pointerInput(enabled) { if (enabled) detectTapGestures { if (size.width > 0) seek((it.x / size.width).coerceIn(0f, 1f)) } }
+        .pointerInput(enabled) { if (enabled) detectHorizontalDragGestures { change, _ ->
+            change.consume()
+            if (size.width > 0) seek((change.position.x / size.width).coerceIn(0f, 1f))
+        } }) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        if (live) {
+            val slots = 32
+            val bars = peaks.takeLast(slots)
+            val padding = slots - bars.size
+            val step = size.width / slots
+            for (index in 0 until slots) {
+                val value = bars.getOrElse(index - padding) { 0 }
+                val height = 2.dp.toPx() + size.height * .72f * value.coerceIn(0, 100) / 100f
+                drawRoundRect(
+                    color.copy(alpha = if (index < padding) .24f else .86f),
+                    Offset(index * step, (size.height - height) / 2f),
+                    Size(step * .56f, height), CornerRadius(step * .28f),
+                )
+            }
+            return@Canvas
+        }
         if (peaks.isEmpty()) {
             drawRoundRect(color.copy(alpha=.25f), Offset(0f, size.height*.45f), Size(size.width,size.height*.1f), CornerRadius(size.height*.05f))
             if (shownProgress > 0) drawRoundRect(color, Offset(0f,size.height*.45f), Size(size.width*shownProgress,size.height*.1f), CornerRadius(size.height*.05f))
