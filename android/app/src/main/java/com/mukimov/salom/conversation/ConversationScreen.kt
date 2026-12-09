@@ -6,7 +6,6 @@ import com.mukimov.salom.LiveLocationService
 import com.mukimov.salom.Message
 import com.mukimov.salom.Person
 import com.mukimov.salom.PushNotifications
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.calls.CallEngine
 import com.mukimov.salom.calls.CallScreen
 import com.mukimov.salom.calls.CallScreenActions
@@ -1196,7 +1195,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                     Column(Modifier.weight(1f).padding(start=if (attachment.mime.startsWith("image/")) 8.dp else 2.dp)) {
                         Text(attachment.name,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp,lineHeight=16.sp)
                         Text(if(sending) "Загрузка ${(uploadProgress * 100).toInt().coerceIn(0,100)}%" else fileSize(attachment.size),fontSize=10.sp,lineHeight=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (sending) LinearProgressIndicator(progress={uploadProgress},modifier=Modifier.fillMaxWidth().padding(top=3.dp),color=SalomAccent,trackColor=SalomAccent.copy(alpha=.18f))
+                        if (sending) LinearProgressIndicator(progress={uploadProgress},modifier=Modifier.fillMaxWidth().padding(top=3.dp),color=SalomTheme.colors.accent,trackColor=SalomTheme.colors.accent.copy(alpha=.18f))
                     }
                 }
                 ChatAction("close","Убрать вложение",enabled=!busy) { audio.stop(); scope.launch { media.removeLocal(attachment); selected=null; uploaded=null } }
@@ -1204,7 +1203,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         }
         (editingMessage ?: replyingTo)?.let { quote ->
             Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(chatSurface).padding(start = 10.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(2.dp).heightIn(min = 28.dp).background(SalomAccent))
+                Box(Modifier.width(2.dp).heightIn(min = 28.dp).background(SalomTheme.colors.accent))
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(if (editingMessage != null) "Редактирование" else if (quote.mine) "Ответ себе" else "Ответ ${person.name}", fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(replyPreview(quote), fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1212,7 +1211,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 ChatAction("close", "Отменить") { if(editingMessage!=null) { editingMessage=null; draft="" } else replyingTo = null }
             }
         }
-        if (preparing || clearing) LinearProgressIndicator(Modifier.fillMaxWidth(),color=SalomAccent)
+        if (preparing || clearing) LinearProgressIndicator(Modifier.fillMaxWidth(),color=SalomTheme.colors.accent)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.Bottom) {
             val inputShape = RoundedCornerShape(23.dp)
             val composerBorder by animateColorAsState(
@@ -1332,7 +1331,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                                 }
                             }
                         }
-                        .clip(CircleShape).background(SalomAccent.copy(alpha=if(waiting) .65f else 1f))
+                        .clip(CircleShape).background(SalomTheme.colors.accent.copy(alpha=if(waiting) .65f else 1f))
                         .then(if (action == "send") Modifier.clickable(role = Role.Button, onClick = send) else Modifier)
                         .semantics { contentDescription=when(action){
                             "mic" -> "Нажми для смены режима, удерживай для голосового"
@@ -1342,8 +1341,8 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                             else -> "Отправить"
                         } },contentAlignment=Alignment.Center) {
                         AnimatedContent(action,transitionSpec={ (fadeIn(tween(140))+scaleIn(initialScale=.6f,animationSpec=tween(160))) togetherWith (fadeOut(tween(90))+scaleOut(targetScale=.65f,animationSpec=tween(100))) },label="microphone-send") { mode ->
-                            if(mode=="busy") CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=Ink)
-                            else ChatGlyph(if (mode == "holding") "mic" else mode, Ink)
+                            if(mode=="busy") CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=SalomTheme.colors.onAccent)
+                            else ChatGlyph(if (mode == "holding") "mic" else mode, SalomTheme.colors.onAccent)
                         }
                     }
         }

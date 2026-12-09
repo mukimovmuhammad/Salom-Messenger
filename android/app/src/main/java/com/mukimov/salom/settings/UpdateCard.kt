@@ -1,7 +1,7 @@
 package com.mukimov.salom.settings
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.AppUpdater
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.UpdateStatus
 import com.mukimov.salom.update.AppRelease
 
@@ -29,7 +29,7 @@ internal fun UpdateCard(updater: AppUpdater) {
             Text("Установлена версия ${updater.installedDisplayVersion}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (val value = status) {
                 UpdateStatus.Unchecked, UpdateStatus.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SalomAccent)
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = SalomTheme.colors.accent)
                     Spacer(Modifier.width(10.dp)); Text("Проверяем обновления…", fontSize = 13.sp)
                 }
                 is UpdateStatus.Current -> {
@@ -61,7 +61,7 @@ internal fun UpdateCard(updater: AppUpdater) {
                 is UpdateStatus.Downloading -> {
                     val progress = (value.bytes.toFloat() / value.release.size).coerceIn(0f, 1f)
                     Text("Скачивание · ${(progress * 100).toInt()}%", fontSize = 13.sp)
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = SalomAccent)
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = SalomTheme.colors.accent)
                     TextButton(onClick = updater::cancelDownload) { Text("Приостановить") }
                 }
                 is UpdateStatus.Ready -> {

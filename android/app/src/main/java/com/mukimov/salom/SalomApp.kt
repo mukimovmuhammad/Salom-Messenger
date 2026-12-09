@@ -98,7 +98,7 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
             try {
                 val account = directory.peer(notificationPeer)
                 tab = 0
-                activeChat = Person(account.id, account.name, account.name.take(1).uppercase(), SalomAccent, "", account.username, account.avatarUrl)
+                activeChat = Person(account.id, account.name, account.name.take(1).uppercase(), AvatarDefault, "", account.username, account.avatarUrl)
             } catch (exception: DirectoryException) {
                 android.widget.Toast.makeText(context, exception.message, android.widget.Toast.LENGTH_LONG).show()
             }
@@ -108,7 +108,7 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
     LaunchedEffect(incomingCall, signedIn) {
         incomingCall?.let { call ->
             if (activeChat?.id != call.peerId) {
-                activeChat = Person(call.peerId, call.peerName, call.peerName.take(1).uppercase(), SalomAccent, "Звонок", avatarUrl = "")
+                activeChat = Person(call.peerId, call.peerName, call.peerName.take(1).uppercase(), AvatarDefault, "Звонок", avatarUrl = "")
             }
         }
     }
@@ -147,7 +147,7 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
                 if (count == 1) "Пропущенный звонок" else "Пропущенные звонки ($count)", android.widget.Toast.LENGTH_LONG).show()
         }
     }
-    val openAccount: (SalomAccount) -> Unit = { account -> activeChat = if (account.id == "self") savedPerson else Person(account.id, account.name, account.name.take(1).uppercase(), SalomAccent, "", account.username, account.avatarUrl) }
+    val openAccount: (SalomAccount) -> Unit = { account -> activeChat = if (account.id == "self") savedPerson else Person(account.id, account.name, account.name.take(1).uppercase(), AvatarDefault, "", account.username, account.avatarUrl) }
     LaunchedEffect(profileLink, signedIn, securingAccount, incomingCall, directory) {
         val request = profileLink ?: return@LaunchedEffect
         if (!signedIn || securingAccount || incomingCall != null) return@LaunchedEffect

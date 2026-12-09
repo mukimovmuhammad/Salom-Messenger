@@ -1,7 +1,7 @@
 package com.mukimov.salom.settings
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.Ink
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.conversation.salomWallpaper
 import com.mukimov.salom.profile.ProfileAction
 import com.mukimov.salom.profile.ProfileDivider
@@ -53,7 +53,7 @@ internal fun SettingsLinks(vararg pages: SettingsPage, updateAvailable: Boolean 
 internal fun SettingsSwitch(title: String, icon: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     ProfileAction(title, icon, checked = checked, minHeight = 50, onClick = { onCheckedChange(!checked) }, trailing = {
         Switch(checked = checked, onCheckedChange = null,
-            colors = SwitchDefaults.colors(checkedTrackColor = SalomAccent, checkedThumbColor = Ink))
+            colors = SwitchDefaults.colors(checkedTrackColor = SalomTheme.colors.accent, checkedThumbColor = SalomTheme.colors.onAccent))
     })
 }
 

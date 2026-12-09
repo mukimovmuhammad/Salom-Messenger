@@ -1,7 +1,6 @@
 package com.mukimov.salom.conversation
 
 import com.mukimov.salom.Person
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.chats.SalomAccount
 import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.SalomPhotos
@@ -137,8 +136,8 @@ internal fun AvatarViewer(url: String, onClose: () -> Unit) {
             val image = avatar
             when {
                 image != null -> ZoomablePhoto(image, "Фото профиля")
-                loading -> CircularProgressIndicator(color = SalomAccent)
-                else -> TextButton(onClick = { attempt++ }) { Text("Повторить загрузку", color = SalomAccent) }
+                loading -> CircularProgressIndicator(color = SalomTheme.colors.accent)
+                else -> TextButton(onClick = { attempt++ }) { Text("Повторить загрузку", color = SalomTheme.colors.accent) }
             }
         }
     }

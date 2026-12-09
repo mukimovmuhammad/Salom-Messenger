@@ -1,8 +1,7 @@
 package com.mukimov.salom.calls
 
-import com.mukimov.salom.Ink
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.Person
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.conversation.ChatGlyph
 import com.mukimov.salom.ui.components.Avatar
 
@@ -113,7 +112,7 @@ internal fun CallScreen(
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(person.name, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        duration?.let { Text(it, color = SalomAccent, fontSize = 16.sp) }
+                        duration?.let { Text(it, color = SalomTheme.colors.accent, fontSize = 16.sp) }
                         Text(status, color = Color(0xFFE1E1E1), fontSize = 13.sp, textAlign = TextAlign.Center)
                     }
                 }
@@ -155,9 +154,9 @@ internal fun CallScreen(
 @Composable
 private fun CallControl(kind: String, label: String, background: Color,
     selected: Boolean = false, off: Boolean = false, hangup: Boolean = false, onClick: () -> Unit) {
-    val iconColor = if (selected) Ink else Color.White
+    val iconColor = if (selected) SalomTheme.colors.onAccent else Color.White
     val fill by androidx.compose.animation.animateColorAsState(
-        if (selected) SalomAccent else background, label = "callControl")
+        if (selected) SalomTheme.colors.accent else background, label = "callControl")
     Box(Modifier.size(48.dp).clip(CircleShape).background(fill)
         .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center) {

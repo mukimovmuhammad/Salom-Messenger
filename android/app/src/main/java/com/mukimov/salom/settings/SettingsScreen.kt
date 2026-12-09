@@ -1,8 +1,8 @@
 package com.mukimov.salom.settings
 
+import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.AppUpdater
 import com.mukimov.salom.Person
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.UpdateStatus
 import com.mukimov.salom.conversation.chatWallpaperChoices
 import com.mukimov.salom.data.DirectoryClient
@@ -109,7 +109,7 @@ internal fun Settings(
                     SettingsPage.MENU -> {
                         val person = remember(profileVersion) {
                             val name = store.text("name").ifBlank { "Мой профиль" }
-                            Person("settings-profile", name, name.take(1).uppercase(), SalomAccent, "",
+                            Person("settings-profile", name, name.take(1).uppercase(), AvatarDefault, "",
                                 username = store.text("username").trim().trimStart('@'), avatarUrl = store.text("avatar_url"))
                         }
                         Row(Modifier.fillMaxWidth().surfacePanel(RoundedCornerShape(20.dp))

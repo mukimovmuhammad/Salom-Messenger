@@ -1,7 +1,5 @@
 package com.mukimov.salom.ui.theme
 
-import com.mukimov.salom.Ink
-
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +29,13 @@ import androidx.compose.ui.unit.sp
 
 /** Базовая палитра. Фирменный акцент меняется здесь — в одном месте. */
 object SalomPalette {
-    val Accent = Color(0xFFE0E0E0)
+    /** Фирменный синий SALOM: светлая тема. */
+    val Blue = Color(0xFF2F7BF5)
+    /** Фирменный синий для тёмной темы (светлее, чтобы читался на тёмном). */
+    val BlueLight = Color(0xFF6EA8FF)
+    val Accent = Blue
+    /** Фон аватара без фото (буквы рисуются цветом Ink). */
+    val AvatarDefault = Color(0xFFD6E6FF)
     val Ink = Color(0xFF242424)
     val Soft = Color(0xFFF2F2F2)
     val Link = Color(0xFF4AA5E5)
@@ -66,15 +70,15 @@ data class SalomColors(
 )
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF343434), onPrimary = Color.White, primaryContainer = Color(0xFFE3E3E3),
-    onPrimaryContainer = SalomPalette.Ink, background = SalomPalette.Soft, surface = Color(0xFFFCFCFC),
+    primary = SalomPalette.Blue, onPrimary = Color.White, primaryContainer = Color(0xFFDCEAFF),
+    onPrimaryContainer = Color(0xFF0F2A52), background = SalomPalette.Soft, surface = Color(0xFFFCFCFC),
     surfaceVariant = Color(0xFFEAEAEA), onSurface = SalomPalette.Ink, onSurfaceVariant = Color(0xFF555555),
     secondary = Color(0xFF505050), onSecondary = Color.White,
     secondaryContainer = Color(0xFFE3E3E3), onSecondaryContainer = SalomPalette.Ink,
     tertiary = Color(0xFF595959), onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE6E6E6), onTertiaryContainer = SalomPalette.Ink,
-    inversePrimary = SalomPalette.Accent, inverseSurface = Color(0xFF282828),
-    inverseOnSurface = Color(0xFFF4F4F4), surfaceTint = Color(0xFF343434),
+    inversePrimary = SalomPalette.BlueLight, inverseSurface = Color(0xFF282828),
+    inverseOnSurface = Color(0xFFF4F4F4), surfaceTint = SalomPalette.Blue,
     surfaceDim = Color(0xFFDADADA), surfaceBright = Color(0xFFFCFCFC),
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F5F5),
     surfaceContainer = Color(0xFFF0F0F0), surfaceContainerHigh = Color(0xFFEAEAEA),
@@ -83,16 +87,16 @@ private val LightScheme = lightColorScheme(
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = SalomPalette.Accent, onPrimary = Color(0xFF191919), primaryContainer = Color(0xFF3D3D3D),
-    onPrimaryContainer = Color(0xFFF5F5F5), background = Color(0xFF151515),
+    primary = SalomPalette.BlueLight, onPrimary = Color(0xFF0A1A33), primaryContainer = Color(0xFF244C8F),
+    onPrimaryContainer = Color(0xFFEAF2FF), background = Color(0xFF151515),
     surface = Color(0xFF222222), surfaceVariant = Color(0xFF333333), onSurface = Color(0xFFF2F2F2),
     onSurfaceVariant = Color(0xFFC1C1C1),
     secondary = Color(0xFFD0D0D0), onSecondary = Color(0xFF252525),
     secondaryContainer = Color(0xFF363636), onSecondaryContainer = Color(0xFFF2F2F2),
     tertiary = Color(0xFFC0C0C0), onTertiary = Color(0xFF242424),
     tertiaryContainer = Color(0xFF393939), onTertiaryContainer = Color(0xFFF0F0F0),
-    inversePrimary = Color(0xFF393939), inverseSurface = Color(0xFFE7E7E7),
-    inverseOnSurface = Color(0xFF262626), surfaceTint = SalomPalette.Accent,
+    inversePrimary = SalomPalette.Blue, inverseSurface = Color(0xFFE7E7E7),
+    inverseOnSurface = Color(0xFF262626), surfaceTint = SalomPalette.BlueLight,
     surfaceDim = Color(0xFF151515), surfaceBright = Color(0xFF393939),
     surfaceContainerLowest = Color(0xFF101010), surfaceContainerLow = Color(0xFF1D1D1D),
     surfaceContainer = Color(0xFF242424), surfaceContainerHigh = Color(0xFF2C2C2C),
@@ -102,15 +106,15 @@ private val DarkScheme = darkColorScheme(
 
 private fun salomColors(dark: Boolean, scheme: ColorScheme) = SalomColors(
     isDark = dark,
-    accent = SalomPalette.Accent,
-    onAccent = SalomPalette.Ink,
-    bubbleOut = scheme.primaryContainer.copy(alpha = .98f),
+    accent = scheme.primary,
+    onAccent = scheme.onPrimary,
+    bubbleOut = scheme.primaryContainer,
     onBubbleOut = scheme.onPrimaryContainer,
     bubbleIn = scheme.surface.copy(alpha = .96f),
     onBubbleIn = scheme.onSurface,
     bubbleMeta = if (dark) Color(0xFFD3D3D3) else Color(0xFF71776B),
     quoteBackground = if (dark) Color.White.copy(alpha = .055f) else Color.Black.copy(alpha = .045f),
-    quoteBarOut = SalomPalette.Accent,
+    quoteBarOut = scheme.primary,
     quoteBarIn = SalomPalette.Link,
     readCheck = SalomPalette.ReadCheck,
     locationBackground = if (dark) Color(0xFF314134) else Color(0xFFEAF4E5),
@@ -119,8 +123,8 @@ private fun salomColors(dark: Boolean, scheme: ColorScheme) = SalomColors(
     mediaMetaBackground = Color.Black.copy(alpha = .78f),
     panel = if (dark) Color(0xFF161616) else Color.White,
     panelBorder = if (dark) scheme.onSurface.copy(alpha = .15f) else scheme.outlineVariant.copy(alpha = .8f),
-    unreadBadge = SalomPalette.Accent,
-    onUnreadBadge = SalomPalette.Ink,
+    unreadBadge = scheme.primary,
+    onUnreadBadge = scheme.onPrimary,
     recording = if (dark) Color(0xFFF38E89) else Color(0xFFAF3934),
 )
 

@@ -1,7 +1,7 @@
 package com.mukimov.salom.conversation
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.Message
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.data.Attachment
 import com.mukimov.salom.data.DirectoryException
 import com.mukimov.salom.data.MediaFiles
@@ -35,7 +35,7 @@ import android.content.pm.PackageManager
 internal fun SelectedAttachmentPreview(attachment: Attachment, media: MediaFiles) {
     var bitmap by remember(attachment.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(attachment.id) { bitmap = runCatching { media.bitmap(attachment) }.getOrNull() }
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(SalomAccent.copy(alpha=.15f)),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(SalomTheme.colors.accent.copy(alpha=.15f)),contentAlignment=Alignment.Center) {
         bitmap?.let { Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) } ?: Text("▧",fontSize=20.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

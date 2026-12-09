@@ -1,6 +1,6 @@
 package com.mukimov.salom.conversation
 
-import com.mukimov.salom.SalomAccent
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.data.Attachment
 import com.mukimov.salom.data.DirectoryException
 import com.mukimov.salom.data.MediaFiles
@@ -123,7 +123,7 @@ internal fun AttachmentViewer(attachment: Attachment, media: MediaFiles, onClose
                 else Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(error.orEmpty(), color = if (kind == PreviewKind.PHOTO) Color.White else MaterialTheme.colorScheme.onSurface)
                     TextButton(onClick = { attempt++ }) {
-                        Text("Повторить", color = if (kind == PreviewKind.PHOTO) SalomAccent else MaterialTheme.colorScheme.onSurface)
+                        Text("Повторить", color = if (kind == PreviewKind.PHOTO) SalomTheme.colors.accent else MaterialTheme.colorScheme.onSurface)
                     }
                     TextButton(onClick = {
                         scope.launch {

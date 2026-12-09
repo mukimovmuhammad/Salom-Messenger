@@ -1,7 +1,7 @@
 package com.mukimov.salom.auth
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.R
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.DirectoryException
 
@@ -111,7 +111,7 @@ internal fun AuthScreen(context: Context, directory: DirectoryClient, bindCurren
                 }
             }
         }
-        if (busy) CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp), color = SalomAccent, strokeWidth = 2.dp)
+        if (busy) CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp), color = SalomTheme.colors.accent, strokeWidth = 2.dp)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp)) }
     }
 }

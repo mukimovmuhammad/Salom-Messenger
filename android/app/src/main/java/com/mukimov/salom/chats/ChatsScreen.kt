@@ -1,8 +1,8 @@
 package com.mukimov.salom.chats
 
-import com.mukimov.salom.Ink
+import com.mukimov.salom.ui.theme.SalomTheme
+import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.Person
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.data.ConversationPreview
 import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.DirectoryException
@@ -103,7 +103,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 Box(Modifier.size(48.dp).clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile),
                     contentAlignment = Alignment.Center) {
-                    Avatar(Person("inbox-profile", name, name.take(1).uppercase(), SalomAccent, "",
+                    Avatar(Person("inbox-profile", name, name.take(1).uppercase(), AvatarDefault, "",
                         avatarUrl = store.text("avatar_url")), size = 34)
                 }
             }
@@ -128,7 +128,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 }
                 items(remoteChats, key = { it.account.id }, contentType = { "chat" }) { conversation ->
                     val account = conversation.account
-                    val person = Person(account.id, account.name, account.name.take(1).uppercase(), SalomAccent,
+                    val person = Person(account.id, account.name, account.name.take(1).uppercase(), AvatarDefault,
                         "", account.username, account.avatarUrl)
                     InboxChatRow(person, conversation.lastText, chatListTime(conversation.lastMessageAt, nowSeconds),
                         conversation.unreadCount, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
@@ -136,7 +136,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 }
                 if (search.isEmpty() && remoteChats.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(SalomAccent.copy(alpha = .18f)), contentAlignment = Alignment.Center) { NavIcon(0, MaterialTheme.colorScheme.onSurface, Modifier.size(27.dp)) }
+                        Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(SalomTheme.colors.accent.copy(alpha = .18f)), contentAlignment = Alignment.Center) { NavIcon(0, MaterialTheme.colorScheme.onSurface, Modifier.size(27.dp)) }
                         Spacer(Modifier.height(16.dp))
                         Text("Начни с «Салом»", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                         Text("Открой «Контакты», чтобы начать переписку", fontSize = 13.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
@@ -144,8 +144,8 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 }
             }
         }
-        FloatingActionButton(onClick = onNew, containerColor = SalomAccent, contentColor = Ink, shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp).size(48.dp)
-            .semantics { contentDescription = "Контакты" }) { NavIcon(1, Ink) }
+        FloatingActionButton(onClick = onNew, containerColor = SalomTheme.colors.accent, contentColor = SalomTheme.colors.onAccent, shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp).size(48.dp)
+            .semantics { contentDescription = "Контакты" }) { NavIcon(1, SalomTheme.colors.onAccent) }
     }
     if (creatingGroup) GroupCreateDialog(directory, { created -> creatingGroup = false; activeGroup = created }, { creatingGroup = false })
 }

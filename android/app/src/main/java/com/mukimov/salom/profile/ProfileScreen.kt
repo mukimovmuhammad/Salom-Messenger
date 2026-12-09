@@ -1,8 +1,8 @@
 package com.mukimov.salom.profile
 
-import com.mukimov.salom.Ink
+import com.mukimov.salom.ui.theme.SalomTheme
+import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.Person
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.chats.SalomAccount
 import com.mukimov.salom.conversation.AvatarViewer
 import com.mukimov.salom.conversation.ChatGlyph
@@ -122,7 +122,7 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
                     .semantics { contentDescription = if (avatarUrl.isBlank()) "Добавить фото профиля" else "Посмотреть фото профиля" },
                 contentAlignment = Alignment.Center
             ) {
-                Avatar(Person("me", name, name.trim().take(1).uppercase().ifEmpty { "С" }, SalomAccent, "", avatarUrl = avatarUrl), 102)
+                Avatar(Person("me", name, name.trim().take(1).uppercase().ifEmpty { "С" }, AvatarDefault, "", avatarUrl = avatarUrl), 102)
                 if (avatarBusy) CircularProgressIndicator(Modifier.size(28.dp), color = palette.onSurface, strokeWidth = 3.dp)
             }
         }
@@ -168,7 +168,7 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
             Surface(shape = RoundedCornerShape(20.dp), color = palette.surface) {
                 Column(Modifier.fillMaxWidth()) {
                     ProfileAction("Тёмная тема", "moon", checked = dark, onClick = { onDark(!dark) }) {
-                        Switch(dark, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = SalomAccent, checkedThumbColor = Ink))
+                        Switch(dark, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = SalomTheme.colors.accent, checkedThumbColor = SalomTheme.colors.onAccent))
                     }
                     ProfileDivider()
                     ProfileAction("Аккаунт", "person", onClick = { showAccount = true })

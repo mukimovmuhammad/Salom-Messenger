@@ -1,7 +1,7 @@
 package com.mukimov.salom.chats
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.Message
-import com.mukimov.salom.SalomAccent
 import com.mukimov.salom.data.DirectoryClient
 
 import androidx.compose.foundation.clickable
@@ -28,7 +28,7 @@ internal fun MessageSearchResults(directory: DirectoryClient, query: String, onO
     val list = results
     if (list == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(26.dp), color = SalomAccent, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(26.dp), color = SalomTheme.colors.accent, strokeWidth = 2.dp)
         }
         return
     }
