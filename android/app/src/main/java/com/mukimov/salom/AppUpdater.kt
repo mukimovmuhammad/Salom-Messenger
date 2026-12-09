@@ -1,5 +1,10 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.settings.Settings
+import com.mukimov.salom.update.AppRelease
+import com.mukimov.salom.update.ReleaseRelation
+import com.mukimov.salom.update.releaseRelation
+
 import android.app.Application
 import android.content.Context
 import androidx.work.*

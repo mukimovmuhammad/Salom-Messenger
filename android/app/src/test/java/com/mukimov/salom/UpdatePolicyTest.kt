@@ -1,5 +1,10 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.update.AppRelease
+import com.mukimov.salom.update.ReleaseRelation
+import com.mukimov.salom.update.releaseRelation
+import com.mukimov.salom.update.shouldAnnounceUpdate
+
 import org.junit.Assert.*
 import org.junit.Test
 

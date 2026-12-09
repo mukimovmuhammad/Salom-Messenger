@@ -1,5 +1,7 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.data.MediaDiskCache
+
 import java.io.File
 import java.util.UUID
 import org.junit.Assert.assertFalse

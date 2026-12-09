@@ -1,5 +1,9 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.profile.ProfileLinks
+import com.mukimov.salom.profile.ProfileQr
+import com.mukimov.salom.profile.ProfileQrStyle
+
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer

@@ -26,8 +26,8 @@ android {
         applicationId 'com.mukimov.salom'
         minSdk 24
         targetSdk 35
-        versionCode 67
-        versionName '0.20.1'
+        versionCode 68
+        versionName '0.20.2'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         if (salomAbi != null) {
             ndk { abiFilters salomAbi }

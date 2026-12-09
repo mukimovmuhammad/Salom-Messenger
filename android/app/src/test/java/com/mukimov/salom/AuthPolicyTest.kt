@@ -1,4 +1,6 @@
 package com.mukimov.salom
+
+import com.mukimov.salom.auth.AuthPolicy
 import org.junit.Assert.*
 import org.junit.Test
 class AuthPolicyTest {

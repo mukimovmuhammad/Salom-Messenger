@@ -1,5 +1,8 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.data.DirectoryClient
+import com.mukimov.salom.data.DirectoryException
+
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context

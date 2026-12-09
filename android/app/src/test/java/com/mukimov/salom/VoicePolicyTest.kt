@@ -1,4 +1,7 @@
 package com.mukimov.salom
+
+import com.mukimov.salom.media.VoiceHoldAction
+import com.mukimov.salom.media.VoicePolicy
 import org.junit.Assert.*
 import org.junit.Test
 class VoicePolicyTest {

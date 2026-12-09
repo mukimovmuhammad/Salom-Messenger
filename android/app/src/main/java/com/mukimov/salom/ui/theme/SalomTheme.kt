@@ -1,5 +1,7 @@
 package com.mukimov.salom.ui.theme
 
+import com.mukimov.salom.Ink
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme

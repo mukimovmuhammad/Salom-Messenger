@@ -1,5 +1,12 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.chats.SalomAccount
+import com.mukimov.salom.data.Attachment
+import com.mukimov.salom.data.CachedConversation
+import com.mukimov.salom.data.CachedMessage
+import com.mukimov.salom.data.CachedOutgoing
+import com.mukimov.salom.data.ConversationPreview
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

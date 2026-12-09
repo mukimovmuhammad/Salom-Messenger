@@ -1,5 +1,8 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.update.AppRelease
+import com.mukimov.salom.update.shouldAnnounceUpdate
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent

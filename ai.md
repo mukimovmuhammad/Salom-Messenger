@@ -15,7 +15,7 @@
 
 Основные функции: вход через Google/код на email, поиск по `@username`, личные чаты, группы, каналы, реакции, голосовые сообщения, видеокружки, фотоальбомы, документы, геопозиция, аудио/видеозвонки, push-уведомления (Firebase FCM), встроенное обновление.
 
-Текущая публичная версия: **0.20.0 ThinkMe** (Android versionCode 66). Локальная версия в разработке: **0.20.1** (versionCode 67, не опубликована). Последняя опубликованная Windows-версия: 0.19.0 (не обновлялась после перехода).
+Текущая публичная версия: **0.20.0 ThinkMe** (Android versionCode 66). Локальная версия в разработке: **0.20.2** (versionCode 68, не опубликована). Последняя опубликованная Windows-версия: 0.19.0 (не обновлялась после перехода).
 
 ## 2. Backend
 
@@ -105,7 +105,7 @@ python -m unittest discover -p 'test_*.py'
 ## 8.1. Стиль Android (0.20.1)
 
 - Вся тема в `android/app/src/main/java/com/mukimov/salom/ui/theme/SalomTheme.kt`. Правила — в `AGENTS.md`, раздел «Стиль Android-интерфейса».
-- Скриншоты: `.\gradlew.bat :app:recordRoborazziDebug` → `android/app/src/test/screenshots/`. Образцы экранов — `UiSamples.kt`.
+- Скриншоты: `.\gradlew.bat :app:recordRoborazziDebug` → `android/app/src/test/screenshots/`. Образцы экранов — `ui/preview/UiSamples.kt`. Структура папок — в `AGENTS.md`, раздел «Структура Android-кода».
 
 ## 9. Известные ограничения и направления развития
 

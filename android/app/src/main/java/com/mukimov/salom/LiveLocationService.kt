@@ -1,5 +1,7 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.data.DirectoryClient
+
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel

@@ -1,5 +1,10 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.preview.SampleConversation
+import com.mukimov.salom.ui.preview.SampleConversationChrome
+import com.mukimov.salom.ui.preview.SampleMainScreen
+import com.mukimov.salom.ui.preview.SamplePage
+
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,4 +34,6 @@ class UiScreenshotTest {
     @Test fun chatListDark() = shot("chat-list", true) { SampleMainScreen() }
     @Test fun conversationLight() = shot("conversation", false) { SampleConversation() }
     @Test fun conversationDark() = shot("conversation", true) { SampleConversation() }
+    @Test fun conversationChromeLight() = shot("conversation-chrome", false) { SampleConversationChrome() }
+    @Test fun conversationChromeDark() = shot("conversation-chrome", true) { SampleConversationChrome() }
 }

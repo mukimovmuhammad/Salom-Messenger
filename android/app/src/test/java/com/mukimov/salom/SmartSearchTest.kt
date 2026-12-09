@@ -1,5 +1,11 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.chats.ContactDestination
+import com.mukimov.salom.chats.SalomAccount
+import com.mukimov.salom.chats.canonicalPhone
+import com.mukimov.salom.chats.contactDestination
+import com.mukimov.salom.chats.smartSearchScore
+
 import org.junit.Assert.*
 import org.junit.Test
 

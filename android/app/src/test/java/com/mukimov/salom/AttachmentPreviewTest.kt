@@ -1,5 +1,10 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.conversation.PreviewKind
+import com.mukimov.salom.conversation.previewKind
+import com.mukimov.salom.conversation.readTextPage
+import com.mukimov.salom.data.Attachment
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

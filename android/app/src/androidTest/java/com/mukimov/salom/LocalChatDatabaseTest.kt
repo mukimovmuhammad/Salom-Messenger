@@ -1,5 +1,10 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.data.CachedChatState
+import com.mukimov.salom.data.CachedMessage
+import com.mukimov.salom.data.CachedOutgoing
+import com.mukimov.salom.data.LocalChatDatabase
+
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
