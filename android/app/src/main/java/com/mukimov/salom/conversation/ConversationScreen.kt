@@ -25,6 +25,7 @@ import com.mukimov.salom.media.VoiceRecorder
 import com.mukimov.salom.media.audioTime
 import com.mukimov.salom.ui.components.surfacePanel
 
+import com.mukimov.salom.ui.theme.SalomSpace
 import com.mukimov.salom.ui.theme.SalomTheme
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -1202,149 +1203,89 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             }
         }
         (editingMessage ?: replyingTo)?.let { quote ->
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(chatSurface).padding(start = 10.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(2.dp).heightIn(min = 28.dp).background(SalomTheme.colors.accent))
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(if (editingMessage != null) "Редактирование" else if (quote.mine) "Ответ себе" else "Ответ ${person.name}", fontSize = 11.sp, lineHeight = 14.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(replyPreview(quote), fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                ChatAction("close", "Отменить") { if(editingMessage!=null) { editingMessage=null; draft="" } else replyingTo = null }
-            }
+            ComposerQuoteBar(
+                title = if (editingMessage != null) "Редактирование" else if (quote.mine) "Ответ себе" else "Ответ ${person.name}",
+                preview = replyPreview(quote), background = chatSurface,
+            ) { if (editingMessage != null) { editingMessage = null; draft = "" } else replyingTo = null }
         }
         if (preparing || clearing) LinearProgressIndicator(Modifier.fillMaxWidth(),color=SalomTheme.colors.accent)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.Bottom) {
-            val inputShape = RoundedCornerShape(23.dp)
-            val composerBorder by animateColorAsState(
-                if (composerFocused && !recording) chatAccent.copy(alpha = .62f) else
-                    if (dark) Color.White.copy(alpha = .09f) else Color.Black.copy(alpha = .07f),
-                animationSpec = tween(180), label = "composer-focus")
-            Box(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min = 46.dp).surfacePanel(inputShape)
-                .border(.7.dp, composerBorder, inputShape), contentAlignment = Alignment.CenterStart) {
-                // Keep the editor's input session alive while the recording controls cover it.
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 14.dp)
-                        .graphicsLayer { alpha = if (recording) 0f else 1f }
-                        .then(if (recording) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicTextField(draft, {
-                        if (!startingVoice && !recording) {
-                            draft = it.take(4000)
-                            draftRevision++
-                            composerTyping = draft.isNotBlank()
-                            composerEditedAt = android.os.SystemClock.elapsedRealtime()
-                        }
-                    }, enabled = !clearing && videoCapture == null,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { send() }),
-                        modifier = Modifier.weight(1f).onFocusChanged { composerFocused = it.isFocused }
-                            .onPreviewKeyEvent { event ->
-                                if (event.key != Key.Enter && event.key != Key.NumPadEnter || event.isShiftPressed) false
-                                else {
-                                    if (event.type == KeyEventType.KeyUp) send()
-                                    true
-                                }
-                            }.padding(vertical = 8.dp),
-                        textStyle = TextStyle(color = if (dark) Color(0xFFF1F1F1) else Ink, fontSize = 15.sp, lineHeight = 20.sp),
-                        cursorBrush = SolidColor(chatAccent), maxLines = 4, decorationBox = { inner ->
-                            Box {
-                                val placeholderOpacity by animateFloatAsState(
-                                    if (draft.isEmpty()) 1f else 0f, tween(120), label = "composer-placeholder")
-                                if (placeholderOpacity > .01f) {
-                                    Text(if (selected == null) "Сообщение" else "Подпись",
-                                        modifier = Modifier.graphicsLayer { alpha = placeholderOpacity },
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
-                                        lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                inner()
-                            }
-                        })
-                    Box {
-                        ChatAction("attach","Прикрепить файл",enabled=!busy) { attachmentsMenu=true }
+        Row(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.sm, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            ComposerField(
+                draft = draft,
+                onDraftChange = {
+                    if (!startingVoice && !recording) {
+                        draft = it.take(4000)
+                        draftRevision++
+                        composerTyping = draft.isNotBlank()
+                        composerEditedAt = android.os.SystemClock.elapsedRealtime()
                     }
-                }
-                if (startingVoice || recording) {
-                    // Block taps from reaching the editor without requesting focus or opening the keyboard.
-                    Box(Modifier.matchParentSize().pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
-                        }
-                    })
-                }
+                },
+                placeholder = if (selected == null) "Сообщение" else "Подпись",
+                enabled = !clearing && videoCapture == null,
+                focused = composerFocused, onFocusChanged = { composerFocused = it },
+                recording = recording, blockInput = startingVoice || recording,
+                onSend = { send() }, attachEnabled = !busy, onAttach = { attachmentsMenu = true },
+                modifier = Modifier.weight(1f),
+            ) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = recording, enter = fadeIn(tween(120)), exit = ExitTransition.None,
                 ) {
                     VoiceRecordingPanel(recordTime, liveLevels, onCancel = { cancelVoice() })
                 }
             }
-                    val hasContent=draft.isNotBlank() || selected!=null
-                    val waiting=sending || preparing || clearing || startingVoice
-                    val action = when {
-                        waiting || videoCapture?.finalizing == true -> "busy"
-                        recording -> "holding"
-                        hasContent -> "send"
-                        cameraMode -> "video"
-                        else -> "mic"
-                    }
-                    Box(Modifier.padding(end = 3.dp).size(42.dp)
-                        // Keep the same pointer target when the recording controls appear.
-                        .pointerInput(person.id) {
-                            val swipeDistance = 64.dp.toPx()
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                if (!microphoneAvailable || down.isConsumed) return@awaitEachGesture
-                                down.consume()
-                                val tapped = withTimeoutOrNull(320L) {
-                                    while (true) {
-                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                            ?: return@withTimeoutOrNull false
-                                        if (change.isConsumed || down.position.x - change.position.x >= swipeDistance) {
-                                            return@withTimeoutOrNull false
-                                        }
-                                        change.consume()
-                                        if (!change.pressed) return@withTimeoutOrNull true
-                                    }
-                                    @Suppress("UNREACHABLE_CODE")
-                                    false
+            val hasContent=draft.isNotBlank() || selected!=null
+            val waiting=sending || preparing || clearing || startingVoice
+            val action = when {
+                waiting || videoCapture?.finalizing == true -> "busy"
+                recording -> "holding"
+                hasContent -> "send"
+                cameraMode -> "video"
+                else -> "mic"
+            }
+            ComposerActionButton(action, waiting, Modifier.pointerInput(person.id) {
+                    val swipeDistance = 64.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!microphoneAvailable || down.isConsumed) return@awaitEachGesture
+                        down.consume()
+                        val tapped = withTimeoutOrNull(320L) {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                    ?: return@withTimeoutOrNull false
+                                if (change.isConsumed || down.position.x - change.position.x >= swipeDistance) {
+                                    return@withTimeoutOrNull false
                                 }
-                                if (tapped != null) {
-                                    if (tapped) cameraMode = !cameraMode
-                                    return@awaitEachGesture
-                                }
-                                var released = false
-                                try {
-                                    startHold()
-                                    while (true) {
-                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                        val gesture = VoicePolicy.holdAction(
-                                            down.position.x - change.position.x, swipeDistance, change.pressed, change.isConsumed
-                                        )
-                                        change.consume()
-                                        when (gesture) {
-                                            VoiceHoldAction.RELEASE -> { released = true; finishHold(); break }
-                                            VoiceHoldAction.CANCEL -> break
-                                            VoiceHoldAction.CONTINUE -> Unit
-                                        }
-                                    }
-                                } finally {
-                                    if (!released) abortHold()
+                                change.consume()
+                                if (!change.pressed) return@withTimeoutOrNull true
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            false
+                        }
+                        if (tapped != null) {
+                            if (tapped) cameraMode = !cameraMode
+                            return@awaitEachGesture
+                        }
+                        var released = false
+                        try {
+                            startHold()
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                val gesture = VoicePolicy.holdAction(
+                                    down.position.x - change.position.x, swipeDistance, change.pressed, change.isConsumed
+                                )
+                                change.consume()
+                                when (gesture) {
+                                    VoiceHoldAction.RELEASE -> { released = true; finishHold(); break }
+                                    VoiceHoldAction.CANCEL -> break
+                                    VoiceHoldAction.CONTINUE -> Unit
                                 }
                             }
-                        }
-                        .clip(CircleShape).background(SalomTheme.colors.accent.copy(alpha=if(waiting) .65f else 1f))
-                        .then(if (action == "send") Modifier.clickable(role = Role.Button, onClick = send) else Modifier)
-                        .semantics { contentDescription=when(action){
-                            "mic" -> "Нажми для смены режима, удерживай для голосового"
-                            "video" -> "Нажми для микрофона, удерживай для видеокружка"
-                            "holding" -> "Отпусти для отправки голосового"
-                            "busy" -> "Обработка сообщения"
-                            else -> "Отправить"
-                        } },contentAlignment=Alignment.Center) {
-                        AnimatedContent(action,transitionSpec={ (fadeIn(tween(140))+scaleIn(initialScale=.6f,animationSpec=tween(160))) togetherWith (fadeOut(tween(90))+scaleOut(targetScale=.65f,animationSpec=tween(100))) },label="microphone-send") { mode ->
-                            if(mode=="busy") CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=SalomTheme.colors.onAccent)
-                            else ChatGlyph(if (mode == "holding") "mic" else mode, SalomTheme.colors.onAccent)
+                        } finally {
+                            if (!released) abortHold()
                         }
                     }
+                }, onSend = send)
         }
     }
 

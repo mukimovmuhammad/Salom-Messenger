@@ -6,6 +6,9 @@ import com.mukimov.salom.chats.InboxChatRow
 import com.mukimov.salom.conversation.ChatMessage
 import com.mukimov.salom.conversation.ChatEmptyState
 import com.mukimov.salom.conversation.ChatHeader
+import com.mukimov.salom.conversation.ComposerActionButton
+import com.mukimov.salom.conversation.ComposerField
+import com.mukimov.salom.conversation.ComposerQuoteBar
 import com.mukimov.salom.conversation.ErrorBanner
 import com.mukimov.salom.conversation.MissedCallsBanner
 import com.mukimov.salom.conversation.TypingBubble
@@ -19,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
@@ -91,6 +95,26 @@ internal fun SampleConversationChrome() {
     }
 }
 
+/** Поле ввода: пустое (кнопка микрофона), с ответом и текстом (кнопка отправки). */
+@Composable
+internal fun SampleComposer() {
+    val bubble = MaterialTheme.colorScheme.surface
+    @Composable fun line(draft: String, action: String) = Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+        ComposerField(draft, {}, "Сообщение", enabled = true, focused = false, onFocusChanged = {},
+            recording = false, blockInput = false, onSend = {}, attachEnabled = true, onAttach = {},
+            modifier = Modifier.weight(1f))
+        ComposerActionButton(action, waiting = false, gesture = Modifier, onSend = {})
+    }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp)) {
+        line("", "mic")
+        Spacer(Modifier.height(16.dp))
+        ComposerQuoteBar("Ответ Алия Каримова", "Покажешь скриншоты?", bubble) {}
+        line("Конечно, сейчас пришлю", "send")
+    }
+}
+
 @Composable
 internal fun SampleBottomBar() {
     Box(Modifier.background(MaterialTheme.colorScheme.background)) {
@@ -124,6 +148,9 @@ internal fun SamplePage(dark: Boolean, content: @Composable () -> Unit) = SalomT
 
 @Preview(name = "Шапка и плашки", widthDp = 360)
 @Composable private fun ConversationChromePreview() = SamplePage(false) { SampleConversationChrome() }
+
+@Preview(name = "Поле ввода", widthDp = 360)
+@Composable private fun ComposerPreview() = SamplePage(false) { SampleComposer() }
 
 @Preview(name = "Переписка — тёмная", widthDp = 360)
 @Composable private fun ConversationDarkPreview() = SamplePage(true) { SampleConversation() }

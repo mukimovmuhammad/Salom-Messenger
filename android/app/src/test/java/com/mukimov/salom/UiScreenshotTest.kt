@@ -1,5 +1,6 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.preview.SampleComposer
 import com.mukimov.salom.ui.preview.SampleConversation
 import com.mukimov.salom.ui.preview.SampleConversationChrome
 import com.mukimov.salom.ui.preview.SampleMainScreen
@@ -36,4 +37,6 @@ class UiScreenshotTest {
     @Test fun conversationDark() = shot("conversation", true) { SampleConversation() }
     @Test fun conversationChromeLight() = shot("conversation-chrome", false) { SampleConversationChrome() }
     @Test fun conversationChromeDark() = shot("conversation-chrome", true) { SampleConversationChrome() }
+    @Test fun composerLight() = shot("composer", false) { SampleComposer() }
+    @Test fun composerDark() = shot("composer", true) { SampleComposer() }
 }
