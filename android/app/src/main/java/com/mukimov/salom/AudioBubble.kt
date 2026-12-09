@@ -1,5 +1,6 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
@@ -39,7 +40,7 @@ internal fun VoiceRecordingPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val recordingColor = if (colors.background.red < .5f) Color(0xFFF38E89) else Color(0xFFAF3934)
+    val recordingColor = SalomTheme.colors.recording
     Row(modifier.fillMaxWidth().heightIn(min = 46.dp).padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         ChatAction("close", "Отменить запись", compact = true, onClick = onCancel)

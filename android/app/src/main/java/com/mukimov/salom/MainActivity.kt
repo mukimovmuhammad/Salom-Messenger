@@ -77,11 +77,14 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import com.mukimov.salom.ui.theme.SalomPalette
+import com.mukimov.salom.ui.theme.SalomTheme
+import com.mukimov.salom.ui.theme.SalomRadius
+import com.mukimov.salom.ui.theme.SalomSpace
 
-internal val SalomAccent = Color(0xFFE0E0E0)
-
-internal val Ink = Color(0xFF242424)
-private val Soft = Color(0xFFF2F2F2)
+// Совместимость: старые имена ссылаются на токены темы (ui/theme/SalomTheme.kt).
+internal val SalomAccent = SalomPalette.Accent
+internal val Ink = SalomPalette.Ink
 internal data class Person(val id: String, val name: String, val initials: String, val color: Color, val preview: String, val username: String = "", val avatarUrl: String = "")
 internal data class Message(val text: String, val mine: Boolean, val time: String = "", val remoteId: Long = 0, val attachment: Attachment? = null, val receipt: String = "sent", val replyToId: Long? = null, val replyAuthor: String? = null, val replyPreview: String? = null, val edited: Boolean = false, val locationId: String? = null, val clientId: String? = null, val myReaction: String? = null, val peerReaction: String? = null, val peerId: String? = null, val savedAt: Long = 0)
 internal data class IncomingCallIntent(val callId: String, val peerId: String, val peerName: String, val action: String? = null, val video: Boolean = false)
@@ -319,38 +322,6 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
     val logout: () -> Unit = {
         appScope.launch { AuthClient(context, directory).logout(); activeChat = null; signedIn = false; securingAccount = false; tab = 0 }
     }
-    val scheme = if (dark) darkColorScheme(
-        primary = SalomAccent, onPrimary = Color(0xFF191919), primaryContainer = Color(0xFF3D3D3D),
-        onPrimaryContainer = Color(0xFFF5F5F5), background = Color(0xFF151515),
-        surface = Color(0xFF222222), surfaceVariant = Color(0xFF333333), onSurface = Color(0xFFF2F2F2),
-        onSurfaceVariant = Color(0xFFC1C1C1),
-        secondary = Color(0xFFD0D0D0), onSecondary = Color(0xFF252525),
-        secondaryContainer = Color(0xFF363636), onSecondaryContainer = Color(0xFFF2F2F2),
-        tertiary = Color(0xFFC0C0C0), onTertiary = Color(0xFF242424),
-        tertiaryContainer = Color(0xFF393939), onTertiaryContainer = Color(0xFFF0F0F0),
-        inversePrimary = Color(0xFF393939), inverseSurface = Color(0xFFE7E7E7),
-        inverseOnSurface = Color(0xFF262626), surfaceTint = SalomAccent,
-        surfaceDim = Color(0xFF151515), surfaceBright = Color(0xFF393939),
-        surfaceContainerLowest = Color(0xFF101010), surfaceContainerLow = Color(0xFF1D1D1D),
-        surfaceContainer = Color(0xFF242424), surfaceContainerHigh = Color(0xFF2C2C2C),
-        surfaceContainerHighest = Color(0xFF343434),
-        outline = Color(0xFF737373), outlineVariant = Color(0xFF404040)
-    ) else lightColorScheme(
-        primary = Color(0xFF343434), onPrimary = Color.White, primaryContainer = Color(0xFFE3E3E3),
-        onPrimaryContainer = Ink, background = Soft, surface = Color(0xFFFCFCFC),
-        surfaceVariant = Color(0xFFEAEAEA), onSurface = Ink, onSurfaceVariant = Color(0xFF555555),
-        secondary = Color(0xFF505050), onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE3E3E3), onSecondaryContainer = Ink,
-        tertiary = Color(0xFF595959), onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFE6E6E6), onTertiaryContainer = Ink,
-        inversePrimary = SalomAccent, inverseSurface = Color(0xFF282828),
-        inverseOnSurface = Color(0xFFF4F4F4), surfaceTint = Color(0xFF343434),
-        surfaceDim = Color(0xFFDADADA), surfaceBright = Color(0xFFFCFCFC),
-        surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F5F5),
-        surfaceContainer = Color(0xFFF0F0F0), surfaceContainerHigh = Color(0xFFEAEAEA),
-        surfaceContainerHighest = Color(0xFFE3E3E3),
-        outline = Color(0xFF747474), outlineVariant = Color(0xFFD1D1D1)
-    )
     SideEffect {
         store.prefs.edit().putString("active_peer_id", activeChat?.id?.takeUnless { it == "saved" }).apply()
         (context as? ComponentActivity)?.window?.let { window ->
@@ -363,14 +334,8 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
             }
         }
     }
-    val shapes = Shapes(
-        extraSmall = RoundedCornerShape(10.dp),
-        small = RoundedCornerShape(14.dp),
-        medium = RoundedCornerShape(18.dp),
-        large = RoundedCornerShape(24.dp),
-        extraLarge = RoundedCornerShape(32.dp),
-    )
-    MaterialTheme(colorScheme = scheme, shapes = shapes, typography = Typography()) {
+    SalomTheme(dark) {
+            val scheme = MaterialTheme.colorScheme
             Surface(Modifier.fillMaxSize(), color = scheme.background) {
             Box(Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding()) {
@@ -389,53 +354,13 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
             } else {
                 val tabs = listOf(0 to "Чаты", 4 to "Каналы", 2 to "Настройки", 3 to "Профиль")
                 Scaffold(containerColor = scheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
-                    Box(Modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.Center) {
-                        val shell = RoundedCornerShape(28.dp)
-                        BoxWithConstraints(Modifier.widthIn(max = 460.dp).padding(horizontal = 10.dp, vertical = 5.dp)
-                            .fillMaxWidth().shadow(6.dp, shell).frostedPanel(shell)) {
-                            val slot = maxWidth / tabs.size
-                            val selected = tabs.indexOfFirst { it.first == tab || tab == 1 && it.first == 0 }
-                            val indicatorWidth = (slot - 8.dp).coerceAtLeast(0.dp)
-                            val indicatorOffset by animateDpAsState(
-                                slot * selected.coerceAtLeast(0) + (slot - indicatorWidth) / 2,
-                                animationSpec = androidx.compose.animation.core.spring(dampingRatio = .82f, stiffness = 420f),
-                                label = "tabIndicatorPosition")
-                            val indicatorColor by animateColorAsState(
-                                if (selected >= 0) scheme.primary.copy(alpha = .22f) else Color.Transparent,
-                                animationSpec = tween(180), label = "tabIndicatorColor")
-                            Box(Modifier.align(Alignment.CenterStart).offset(x = indicatorOffset).size(indicatorWidth, 54.dp)
-                                .background(indicatorColor, RoundedCornerShape(22.dp)))
-                            Row(Modifier.fillMaxWidth().selectableGroup()) {
-                                tabs.forEach { (index, title) ->
-                                    val interaction = remember { MutableInteractionSource() }
-                                    val pressed by interaction.collectIsPressedAsState()
-                                    val touchScale by animateFloatAsState(if (pressed) .86f else 1f, tween(150), label = "tabTouch")
-                                    val isSelected = tab == index || (tab == 1 && index == 0)
-                                    val selectedScale by animateFloatAsState(if (isSelected) 1.1f else 1f, tween(200), label = "tabSelectedScale")
-                                    Column(Modifier.weight(1f).heightIn(min = 64.dp)
-                                        .selectable(selected = isSelected, role = Role.Tab, interactionSource = interaction,
-                                            indication = LocalIndication.current, onClick = {
-                                            if (index == 4) myChannels = false
-                                            if (index == 2) {
-                                                if (tab != 2) settingsReturnTab = tab
-                                                settingsPage = SettingsPage.MENU
-                                            }
-                                            tab = index
-                                        }).padding(horizontal = 2.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center) {
-                                        val tint by animateColorAsState(
-                                            if (isSelected) scheme.primary else scheme.onSurfaceVariant,
-                                            animationSpec = tween(180), label = "tabTint")
-                                        Box(Modifier.height(29.dp), contentAlignment = Alignment.Center) {
-                                            NavIcon(if (index == 0) 5 else index, tint,
-                                                Modifier.size(25.dp).graphicsLayer { scaleX = touchScale * selectedScale; scaleY = touchScale * selectedScale })
-                                        }
-                                        Text(title, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = tint)
-                                    }
-                                }
-                            }
+                    SalomBottomBar(tabs, tab) { index ->
+                        if (index == 4) myChannels = false
+                        if (index == 2) {
+                            if (tab != 2) settingsReturnTab = tab
+                            settingsPage = SettingsPage.MENU
                         }
+                        tab = index
                     }
                 }) { padding ->
                     AnimatedContent(targetState = tab, transitionSpec = {
@@ -489,11 +414,11 @@ private fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: St
 }
 
 @Composable
-private fun Header(title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null) {
+internal fun Header(title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
-            if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = SalomTheme.type.title)
+            if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = SalomTheme.type.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing?.invoke()
     }
@@ -621,7 +546,7 @@ private fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, 
 }
 
 @Composable
-private fun InboxChatRow(
+internal fun InboxChatRow(
     person: Person, preview: String, timestamp: String, unread: Int = 0,
     modifier: Modifier = Modifier, onClick: () -> Unit,
 ) {
@@ -629,21 +554,21 @@ private fun InboxChatRow(
         .padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Avatar(person, size = 46)
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(person.name, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp,
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SalomSpace.xxs)) {
+            Text(person.name, style = SalomTheme.type.subtitle,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(preview, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(preview, style = SalomTheme.type.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (timestamp.isNotEmpty() || unread > 0) {
             Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (timestamp.isNotEmpty()) Text(timestamp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp, maxLines = 1, softWrap = false)
-                if (unread > 0) Box(Modifier.clip(CircleShape).background(SalomAccent)
+                    style = SalomTheme.type.caption, maxLines = 1, softWrap = false)
+                if (unread > 0) Box(Modifier.clip(CircleShape).background(SalomTheme.colors.unreadBadge)
                     .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp).padding(horizontal = 5.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(if (unread > 99) "99+" else unread.toString(), color = Ink, fontSize = 10.sp)
+                    Text(if (unread > 99) "99+" else unread.toString(), color = SalomTheme.colors.onUnreadBadge, style = SalomTheme.type.micro)
                 }
             }
         }
@@ -1082,7 +1007,7 @@ private fun Settings(
                 textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             IconButton(onClick = goBack, modifier = Modifier.align(Alignment.CenterStart)
                 .semantics { contentDescription = "Назад" }) {
-                Box(Modifier.size(38.dp).frostedPanel(RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).surfacePanel(RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
                     ProfileIcon("back", colors.onSurface)
                 }
             }
@@ -1099,7 +1024,7 @@ private fun Settings(
                             Person("settings-profile", name, name.take(1).uppercase(), SalomAccent, "",
                                 username = store.text("username").trim().trimStart('@'), avatarUrl = store.text("avatar_url"))
                         }
-                        Row(Modifier.fillMaxWidth().frostedPanel(RoundedCornerShape(20.dp))
+                        Row(Modifier.fillMaxWidth().surfacePanel(RoundedCornerShape(20.dp))
                             .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile)
                             .padding(horizontal = 15.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1198,7 +1123,7 @@ private fun Settings(
 
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().frostedPanel(RoundedCornerShape(18.dp)).padding(vertical = 3.dp),
+    Column(Modifier.fillMaxWidth().surfacePanel(RoundedCornerShape(18.dp)).padding(vertical = 3.dp),
         content = content)
 }
 
@@ -1240,7 +1165,7 @@ private fun RowScope.ThemePreviewCard(title: String, darkTheme: Boolean, selecte
             .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.fillMaxWidth().height(56.dp).frostedPanel(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(56.dp).surfacePanel(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
             Text("Aa", color = fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
@@ -1265,7 +1190,7 @@ private fun WallpaperChoice(id: String, name: String, darkTheme: Boolean, select
 
 
 @Composable
-private fun NavIcon(index: Int, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
+internal fun NavIcon(index: Int, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
     Canvas(modifier) {
         val w = size.width; val h = size.height; val stroke = Stroke(width = w * .075f)
         when (index) {

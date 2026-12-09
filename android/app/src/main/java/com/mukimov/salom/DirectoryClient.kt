@@ -38,7 +38,6 @@ internal data class GroupSummary(
     val title: String,
     val description: String = "",
     val members: Int = 1,
-    val myRole: String? = null,
 )
 
 internal data class GroupMessage(
@@ -190,7 +189,7 @@ internal class DirectoryClient(context: Context) {
 
     private fun groupSummary(json: JSONObject) = GroupSummary(
         json.getString("id"), json.getString("title"), json.optString("description"),
-        json.optInt("members", 1), json.optString("my_role").takeIf { it.isNotBlank() } ?: json.optString("role"),
+        json.optInt("members", 1),
     )
 
     private fun groupMessage(json: JSONObject): GroupMessage {
@@ -233,34 +232,12 @@ internal class DirectoryClient(context: Context) {
         groupSummary(request("groups/$id"))
     }
 
-    suspend fun updateGroup(id: String, title: String? = null, description: String? = null): GroupSummary = withContext(Dispatchers.IO) {
-        syncLocal()
-        val body = JSONObject()
-        title?.let { body.put("title", it) }
-        description?.let { body.put("description", it) }
-        groupSummary(request("groups/$id", body))
-    }
-
     suspend fun addGroupMember(groupId: String, profileId: String? = null, username: String? = null): GroupSummary = withContext(Dispatchers.IO) {
         syncLocal()
         val body = JSONObject()
         profileId?.let { body.put("profile_id", it) }
         username?.let { body.put("username", it) }
         groupSummary(request("groups/$groupId/members", body, "POST"))
-    }
-
-    suspend fun removeGroupMember(groupId: String, profileId: String): JSONObject = withContext(Dispatchers.IO) {
-        syncLocal(); request("groups/$groupId/members/$profileId", method = "DELETE")
-    }
-
-    suspend fun setGroupRole(groupId: String, profileId: String, role: String): GroupSummary = withContext(Dispatchers.IO) {
-        syncLocal()
-        groupSummary(request("groups/$groupId/members/$profileId/role", JSONObject().put("role", role)))
-    }
-
-    suspend fun transferGroupOwner(groupId: String, profileId: String): GroupSummary = withContext(Dispatchers.IO) {
-        syncLocal()
-        groupSummary(request("groups/$groupId/owner", JSONObject().put("profile_id", profileId)))
     }
 
     suspend fun groupMessages(groupId: String, after: Long = 0, limit: Int = 100): Pair<List<GroupMessage>, Boolean> = withContext(Dispatchers.IO) {

@@ -20,6 +20,6 @@ dotnet restore windows/Salom.Desktop/Salom.Desktop.csproj
 dotnet publish windows/Salom.Desktop/Salom.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-The installer build script is `windows/build-installer.ps1`. It creates an unsigned, self-contained, per-user installer under `outputs/`. It installs into LocalAppData and adds Start menu and desktop shortcuts. For Google sign-in, supply `-OAuthConfigPath` with the owner's local client configuration or `-GoogleOAuthJsonPath` with the Google Desktop OAuth JSON. Keep both files outside Git.
+The installer build script is `windows/build-installer.ps1`. It creates an unsigned, self-contained, per-user installer under `outputs/`. It installs into LocalAppData and adds Start menu and desktop shortcuts. For Google sign-in, the script reads `%LOCALAPPDATA%\SALOM\salom.oauth.json` by default; you can instead supply `-OAuthConfigPath` with the owner's local client configuration or `-GoogleOAuthJsonPath` with the Google Desktop OAuth JSON. Keep both files outside Git.
 
 Photos, voice messages and video notes can be opened or played from the chat. The built-in updater verifies the installer SHA-256 before starting it. See [the project README](../README.md) for current download links and validation status.

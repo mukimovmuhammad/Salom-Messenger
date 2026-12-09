@@ -1,5 +1,6 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -999,7 +1000,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             }
         }
     }
-    val dark = MaterialTheme.colorScheme.background.red < .5f
+    val dark = SalomTheme.isDark
     val chatAccent = MaterialTheme.colorScheme.primary
     val chatSurface = MaterialTheme.colorScheme.surface.copy(alpha = if (dark) .94f else .96f)
     val call = activeCall
@@ -1036,7 +1037,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp)
-                .frostedPanel(RoundedCornerShape(20.dp)).heightIn(min = 52.dp).padding(horizontal = 2.dp),
+                .surfacePanel(RoundedCornerShape(20.dp)).heightIn(min = 52.dp).padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ChatHeaderAction("back", "Назад") { if (recording || startingVoice || videoCapture != null) cancelRecording() else onBack() }
@@ -1277,7 +1278,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 if (composerFocused && !recording) chatAccent.copy(alpha = .62f) else
                     if (dark) Color.White.copy(alpha = .09f) else Color.Black.copy(alpha = .07f),
                 animationSpec = tween(180), label = "composer-focus")
-            Box(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min = 46.dp).frostedPanel(inputShape)
+            Box(Modifier.weight(1f).animateContentSize(tween(170)).heightIn(min = 46.dp).surfacePanel(inputShape)
                 .border(.7.dp, composerBorder, inputShape), contentAlignment = Alignment.CenterStart) {
                 // Keep the editor's input session alive while the recording controls cover it.
                 Row(

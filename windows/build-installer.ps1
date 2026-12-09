@@ -11,7 +11,8 @@ $payload = Join-Path $payloadDir 'SalomDesktop.zip'
 if ($InstallerName -notmatch '^SALOM-[a-zA-Z0-9.-]+\.exe$') { throw 'Invalid SALOM installer name.' }
 $installerOut = Join-Path (Join-Path $repo 'outputs') $InstallerName
 New-Item -ItemType Directory -Force -Path $payloadDir,(Split-Path -Parent $installerOut) | Out-Null
-$existingConfig = if ($OAuthConfigPath) { $OAuthConfigPath } else { Join-Path $defaultPublish 'salom.oauth.json' }
+# Секретный OAuth-конфиг хранится вне репозитория и вне папок сборки.
+$existingConfig = if ($OAuthConfigPath) { $OAuthConfigPath } else { Join-Path $env:LOCALAPPDATA 'SALOM\salom.oauth.json' }
 $desktopOAuth = $null
 if ($GoogleOAuthJsonPath -and (Test-Path -LiteralPath $GoogleOAuthJsonPath)) {
     $googleOAuth = Get-Content -LiteralPath $GoogleOAuthJsonPath -Raw | ConvertFrom-Json

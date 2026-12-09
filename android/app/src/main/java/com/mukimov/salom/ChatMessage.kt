@@ -1,5 +1,9 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.theme.SalomTheme
+import com.mukimov.salom.ui.theme.SalomSpace
+import com.mukimov.salom.ui.theme.SalomShapes
+import com.mukimov.salom.ui.theme.SalomRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -35,15 +39,18 @@ import androidx.compose.ui.unit.sp
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatMessage(
-    message: Message, maxWidth: androidx.compose.ui.unit.Dp, media: MediaFiles, player: ChatAudioPlayer,
+    message: Message, maxWidth: androidx.compose.ui.unit.Dp,
+    // null только в превью и скриншот-тестах: тогда вложения не рисуются.
+    media: MediaFiles?, player: ChatAudioPlayer?,
     grouped: Boolean, onLongPress: (() -> Unit)? = null, onLocation: ((String) -> Unit)? = null,
     peerName: String = "Собеседник", onQuote: ((Long) -> Unit)? = null, onReact: (() -> Unit)? = null,
     onPreview: ((Attachment) -> Unit)? = null, actionsMenu: @Composable () -> Unit = {},
 ) {
-    val dark = MaterialTheme.colorScheme.background.red < .5f
-    val palette = MaterialTheme.colorScheme
-    val textColor = if (message.mine) palette.onPrimaryContainer else palette.onSurface
-    val bubbleColor = if (message.mine) palette.primaryContainer.copy(alpha = .98f) else palette.surface.copy(alpha = .96f)
+    val salom = SalomTheme.colors
+    val type = SalomTheme.type
+    val dark = salom.isDark
+    val textColor = if (message.mine) salom.onBubbleOut else salom.onBubbleIn
+    val bubbleColor = if (message.mine) salom.bubbleOut else salom.bubbleIn
     val reactions = listOfNotNull(message.myReaction, message.peerReaction).groupingBy { it }.eachCount()
     val reactionLabel = reactions.entries.joinToString("   ") { (emoji, count) -> "$emoji $count" }
     val reactionClick = if (onReact != null) Modifier.clickable(onClickLabel = "Поставить реакцию", onClick = onReact) else Modifier
@@ -64,44 +71,44 @@ internal fun ChatMessage(
     }
     Row(Modifier.fillMaxWidth().padding(top = if (grouped) 1.dp else 5.dp), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
         if (emoji) Column(actions, horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
-            Text(message.text, fontSize = 44.sp, lineHeight = 55.sp, modifier = Modifier.padding(horizontal = 6.dp))
-            if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(8.dp)).background(if (dark) Color(0x30242424) else Color(0x20FFFFFF)).padding(horizontal = 5.dp, vertical = 1.dp))
+            Text(message.text, style = type.emoji, modifier = Modifier.padding(horizontal = 6.dp))
+            if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(SalomRadius.sm)).background(salom.emojiMetaBackground).padding(horizontal = 5.dp, vertical = 1.dp))
             AnimatedReactionLabel(reactionLabel, textColor,
                 modifier = if (reactionLabel.isNotEmpty()) reactionClick else Modifier,
                 textModifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
             actionsMenu()
-        } else Column(Modifier.widthIn(max = maxWidth).clip(RoundedCornerShape(17.dp,17.dp,if (message.mine) 5.dp else 17.dp,if (message.mine) 17.dp else 5.dp)).background(if (videoNote) Color.Transparent else bubbleColor).then(actions)
-            .padding(horizontal = if (photo || videoNote) 0.dp else 10.dp, vertical = if (photo || videoNote) 0.dp else 5.dp)) {
+        } else Column(Modifier.widthIn(max = maxWidth).clip(SalomShapes.bubble(message.mine)).background(if (videoNote) Color.Transparent else bubbleColor).then(actions)
+            .padding(horizontal = if (photo || videoNote) 0.dp else SalomSpace.bubbleH, vertical = if (photo || videoNote) 0.dp else SalomSpace.bubbleV)) {
             message.replyPreview?.let { preview ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(if (dark) Color.White.copy(alpha = .055f) else Color.Black.copy(alpha = .045f))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(SalomRadius.xs)).background(salom.quoteBackground)
                     .clickable(enabled = message.replyToId != null && onQuote != null, onClickLabel = "Перейти к сообщению") {
                         message.replyToId?.let { onQuote?.invoke(it) }
                     }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(2.dp).heightIn(min = 27.dp).background(if (message.mine) SalomAccent else Color(0xFF4AA5E5)))
+                    Box(Modifier.width(2.dp).heightIn(min = 27.dp).background(if (message.mine) salom.quoteBarOut else salom.quoteBarIn))
                     Column(Modifier.weight(1f).padding(start = 7.dp, end = 4.dp)) {
-                        Text(message.replyAuthor?.takeUnless { it == "Собеседник" } ?: peerName, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, color = if (message.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        Text(preview, fontSize = 11.sp, lineHeight = 14.sp, color = textColor.copy(alpha = .88f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(message.replyAuthor?.takeUnless { it == "Собеседник" } ?: peerName, style = type.micro, fontWeight = FontWeight.SemiBold, color = if (message.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Text(preview, style = type.caption, color = textColor.copy(alpha = .88f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
             }
             val attachment = message.attachment
             message.locationId?.let { id ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if(dark) Color(0xFF314134) else Color(0xFFEAF4E5)).clickable { onLocation?.invoke(id) }.padding(horizontal=10.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("⌖",fontSize=23.sp,color=Color(0xFF258A50)); Column(Modifier.padding(start=8.dp)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(SalomRadius.md)).background(salom.locationBackground).clickable { onLocation?.invoke(id) }.padding(horizontal=10.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("⌖",fontSize=23.sp,color=salom.locationIcon); Column(Modifier.padding(start=8.dp)) {
                         Text("Местоположение",fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=textColor)
                         Text(if(message.mine) "Открыть карту или остановить передачу" else "Открыть в Google Картах",fontSize=10.sp,color=textColor.copy(alpha=.7f))
                     }
                 }
                 Spacer(Modifier.height(3.dp))
             }
-            if (attachment != null) {
+            if (attachment != null && media != null && player != null) {
                 if (album.isNotEmpty()) {
                     Column(Modifier.width(maxWidth).padding(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         album.chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                 row.forEach { image ->
-                                    Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(5.dp))
+                                    Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(SalomRadius.xs))
                                         .combinedClickable(onClick = { onPreview?.invoke(image) }, onLongClick = onLongPress)) {
                                         AlbumThumbnail(image, media, textColor)
                                     }
@@ -116,8 +123,8 @@ internal fun ChatMessage(
                     photoMeta = if (photo && message.time.isNotEmpty()) {
                         {
                             MessageMeta(message.time, message.receipt, message.mine, true,
-                                Modifier.padding(6.dp).clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = .78f)).padding(horizontal = 6.dp, vertical = 3.dp),
+                                Modifier.padding(6.dp).clip(RoundedCornerShape(SalomRadius.sm))
+                                    .background(salom.mediaMetaBackground).padding(horizontal = 6.dp, vertical = 3.dp),
                                 Color.White)
                         }
                     } else null)
@@ -125,7 +132,7 @@ internal fun ChatMessage(
             if (message.text.isNotEmpty() && attachment == null) {
                 BubbleText(message.text, message.time, message.receipt, message.mine, dark, textColor, maxWidth - 20.dp)
             } else {
-                if (message.text.isNotEmpty()) Text(linkedMessage(message.text), color=textColor, fontSize=15.sp,lineHeight=20.sp,
+                if (message.text.isNotEmpty()) Text(linkedMessage(message.text), color=textColor, style=type.body,
                     modifier=if (photo) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier.padding(top=3.dp))
                 if ((!photo || album.isNotEmpty()) && message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.align(Alignment.End).padding(top=2.dp), textColor)
             }
@@ -171,10 +178,10 @@ private fun BubbleText(text: String, time: String, receipt: String, mine: Boolea
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
     val body = linkedMessage(text)
-    val style = TextStyle(fontSize=15.sp,lineHeight=20.sp)
+    val style = SalomTheme.type.body
     val width = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
     val textMeasure = remember(text,width,density.fontScale) { measure.measure(AnnotatedString(text), style, maxLines=2, constraints=Constraints(maxWidth=width)) }
-    val clockWidth = measure.measure(AnnotatedString(time), TextStyle(fontSize=9.sp)).size.width
+    val clockWidth = measure.measure(AnnotatedString(time), SalomTheme.type.meta).size.width
     val inline = !text.contains('\n') && textMeasure.lineCount == 1 && textMeasure.size.width + clockWidth + with(density) { (if (mine) 25.dp else 9.dp).roundToPx() } <= width
     if (inline) Row(verticalAlignment=Alignment.Bottom) {
         Text(body,color=color,style=style)
@@ -228,16 +235,17 @@ internal fun linkedMessage(text: String): AnnotatedString {
 private val webLinks = Regex("""(?<![\p{L}\p{N}_@])(?:https?://|www\.)[^\s<>\[\]{}"«»]+""", RegexOption.IGNORE_CASE)
 
 @Composable
-private fun MessageMeta(time: String, receipt: String, mine: Boolean, dark: Boolean, modifier: Modifier = Modifier, contentColor: Color = if (dark) Color(0xFFD3D3D3) else Color(0xFF71776B)) {
+private fun MessageMeta(time: String, receipt: String, mine: Boolean, dark: Boolean, modifier: Modifier = Modifier, contentColor: Color = SalomTheme.colors.bubbleMeta) {
+    val meta = SalomTheme.type.meta
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(time, fontSize = 9.sp, lineHeight = 11.sp, color = contentColor.copy(alpha = .66f))
+        Text(time, style = meta, color = contentColor.copy(alpha = .66f))
         if (mine) {
             Spacer(Modifier.width(3.dp))
             when (receipt) {
                 "pending" -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(9.dp), strokeWidth = 1.dp, color = contentColor.copy(alpha = .72f))
-                "queued" -> Text("В очереди", fontSize = 9.sp, lineHeight = 11.sp, color = contentColor.copy(alpha = .72f))
-                "failed" -> Text("Не отправлено", fontSize = 9.sp, lineHeight = 11.sp, color = MaterialTheme.colorScheme.error)
-                "read" -> DoubleCheck(Color(0xFF38C878))
+                "queued" -> Text("В очереди", style = meta, color = contentColor.copy(alpha = .72f))
+                "failed" -> Text("Не отправлено", style = meta, color = MaterialTheme.colorScheme.error)
+                "read" -> DoubleCheck(SalomTheme.colors.readCheck)
                 "delivered" -> DoubleCheck(contentColor.copy(alpha = .78f))
                 else -> Text("✓", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = contentColor.copy(alpha = .72f))
             }

@@ -1,5 +1,6 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,7 +63,7 @@ internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, onlin
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().height(168.dp)) {
-                Box(Modifier.fillMaxWidth().height(116.dp).salomWallpaper("mountains", colors.background.red < .5f))
+                Box(Modifier.fillMaxWidth().height(116.dp).salomWallpaper("mountains", SalomTheme.isDark))
                 Surface(Modifier.align(Alignment.BottomCenter).size(106.dp),
                     color = colors.surface, shape = CircleShape, shadowElevation = 6.dp) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier

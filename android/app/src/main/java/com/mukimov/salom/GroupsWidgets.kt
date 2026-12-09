@@ -1,5 +1,6 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.theme.SalomTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -228,7 +229,7 @@ internal fun GroupChatScreen(directory: DirectoryClient, group: GroupSummary, on
 private fun GroupBubble(message: GroupMessage, directory: DirectoryClient, group: GroupSummary,
                         replyTo: () -> Unit, onEdit: (String) -> Unit, onDelete: () -> Unit,
                         onReact: (String) -> Unit, onPin: () -> Unit) {
-    val dark = MaterialTheme.colorScheme.background.red < .5f
+    val dark = SalomTheme.isDark
     val bubbleColor = if (message.mine) (if (dark) Color(0xFF383838) else Color(0xFFE8E8E8)) else (if (dark) Color(0xFF242424) else Color.White)
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {

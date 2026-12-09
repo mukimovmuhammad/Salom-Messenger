@@ -1,0 +1,196 @@
+package com.mukimov.salom.ui.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/*
+ * ЕДИНСТВЕННОЕ место, где задаётся внешний вид SALOM.
+ *
+ * Правило: в экранах не пишем Color(0x…), .sp и «магические» .dp для радиусов/отступов.
+ * Берём значения отсюда: SalomTheme.colors / SalomTheme.type / SalomRadius / SalomSpace.
+ * Чтобы поменять стиль всего приложения — меняй этот файл и обновляй скриншоты
+ * (gradlew :app:recordRoborazziDebug), затем смотри app/src/test/screenshots/.
+ */
+
+/** Базовая палитра. Фирменный акцент меняется здесь — в одном месте. */
+object SalomPalette {
+    val Accent = Color(0xFFE0E0E0)
+    val Ink = Color(0xFF242424)
+    val Soft = Color(0xFFF2F2F2)
+    val Link = Color(0xFF4AA5E5)
+    val ReadCheck = Color(0xFF38C878)
+    val LocationIcon = Color(0xFF258A50)
+}
+
+/** Цвета мессенджера, которых нет в Material ColorScheme. */
+@Immutable
+data class SalomColors(
+    val isDark: Boolean,
+    val accent: Color,
+    val onAccent: Color,
+    val bubbleOut: Color,
+    val onBubbleOut: Color,
+    val bubbleIn: Color,
+    val onBubbleIn: Color,
+    val bubbleMeta: Color,
+    val quoteBackground: Color,
+    val quoteBarOut: Color,
+    val quoteBarIn: Color,
+    val readCheck: Color,
+    val locationBackground: Color,
+    val locationIcon: Color,
+    val emojiMetaBackground: Color,
+    val mediaMetaBackground: Color,
+    val panel: Color,
+    val panelBorder: Color,
+    val unreadBadge: Color,
+    val onUnreadBadge: Color,
+    val recording: Color,
+)
+
+private val LightScheme = lightColorScheme(
+    primary = Color(0xFF343434), onPrimary = Color.White, primaryContainer = Color(0xFFE3E3E3),
+    onPrimaryContainer = SalomPalette.Ink, background = SalomPalette.Soft, surface = Color(0xFFFCFCFC),
+    surfaceVariant = Color(0xFFEAEAEA), onSurface = SalomPalette.Ink, onSurfaceVariant = Color(0xFF555555),
+    secondary = Color(0xFF505050), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE3E3E3), onSecondaryContainer = SalomPalette.Ink,
+    tertiary = Color(0xFF595959), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE6E6E6), onTertiaryContainer = SalomPalette.Ink,
+    inversePrimary = SalomPalette.Accent, inverseSurface = Color(0xFF282828),
+    inverseOnSurface = Color(0xFFF4F4F4), surfaceTint = Color(0xFF343434),
+    surfaceDim = Color(0xFFDADADA), surfaceBright = Color(0xFFFCFCFC),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F5F5),
+    surfaceContainer = Color(0xFFF0F0F0), surfaceContainerHigh = Color(0xFFEAEAEA),
+    surfaceContainerHighest = Color(0xFFE3E3E3),
+    outline = Color(0xFF747474), outlineVariant = Color(0xFFD1D1D1),
+)
+
+private val DarkScheme = darkColorScheme(
+    primary = SalomPalette.Accent, onPrimary = Color(0xFF191919), primaryContainer = Color(0xFF3D3D3D),
+    onPrimaryContainer = Color(0xFFF5F5F5), background = Color(0xFF151515),
+    surface = Color(0xFF222222), surfaceVariant = Color(0xFF333333), onSurface = Color(0xFFF2F2F2),
+    onSurfaceVariant = Color(0xFFC1C1C1),
+    secondary = Color(0xFFD0D0D0), onSecondary = Color(0xFF252525),
+    secondaryContainer = Color(0xFF363636), onSecondaryContainer = Color(0xFFF2F2F2),
+    tertiary = Color(0xFFC0C0C0), onTertiary = Color(0xFF242424),
+    tertiaryContainer = Color(0xFF393939), onTertiaryContainer = Color(0xFFF0F0F0),
+    inversePrimary = Color(0xFF393939), inverseSurface = Color(0xFFE7E7E7),
+    inverseOnSurface = Color(0xFF262626), surfaceTint = SalomPalette.Accent,
+    surfaceDim = Color(0xFF151515), surfaceBright = Color(0xFF393939),
+    surfaceContainerLowest = Color(0xFF101010), surfaceContainerLow = Color(0xFF1D1D1D),
+    surfaceContainer = Color(0xFF242424), surfaceContainerHigh = Color(0xFF2C2C2C),
+    surfaceContainerHighest = Color(0xFF343434),
+    outline = Color(0xFF737373), outlineVariant = Color(0xFF404040),
+)
+
+private fun salomColors(dark: Boolean, scheme: ColorScheme) = SalomColors(
+    isDark = dark,
+    accent = SalomPalette.Accent,
+    onAccent = SalomPalette.Ink,
+    bubbleOut = scheme.primaryContainer.copy(alpha = .98f),
+    onBubbleOut = scheme.onPrimaryContainer,
+    bubbleIn = scheme.surface.copy(alpha = .96f),
+    onBubbleIn = scheme.onSurface,
+    bubbleMeta = if (dark) Color(0xFFD3D3D3) else Color(0xFF71776B),
+    quoteBackground = if (dark) Color.White.copy(alpha = .055f) else Color.Black.copy(alpha = .045f),
+    quoteBarOut = SalomPalette.Accent,
+    quoteBarIn = SalomPalette.Link,
+    readCheck = SalomPalette.ReadCheck,
+    locationBackground = if (dark) Color(0xFF314134) else Color(0xFFEAF4E5),
+    locationIcon = SalomPalette.LocationIcon,
+    emojiMetaBackground = if (dark) Color(0x30242424) else Color(0x20FFFFFF),
+    mediaMetaBackground = Color.Black.copy(alpha = .78f),
+    panel = if (dark) Color(0xFF161616) else Color.White,
+    panelBorder = if (dark) scheme.onSurface.copy(alpha = .15f) else scheme.outlineVariant.copy(alpha = .8f),
+    unreadBadge = SalomPalette.Accent,
+    onUnreadBadge = SalomPalette.Ink,
+    recording = if (dark) Color(0xFFF38E89) else Color(0xFFAF3934),
+)
+
+/** Шкала текста. Новые размеры не придумываем — выбираем ближайший стиль отсюда. */
+@Immutable
+data class SalomType(
+    val display: TextStyle = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.55).sp),
+    val title: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+    val subtitle: TextStyle = TextStyle(fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+    val body: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp),
+    val bodySmall: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+    val label: TextStyle = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium),
+    val caption: TextStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp),
+    val micro: TextStyle = TextStyle(fontSize = 10.sp, lineHeight = 12.sp),
+    val meta: TextStyle = TextStyle(fontSize = 9.sp, lineHeight = 11.sp),
+    val emoji: TextStyle = TextStyle(fontSize = 44.sp, lineHeight = 55.sp),
+)
+
+/** Радиусы скругления. */
+object SalomRadius {
+    val xs = 5.dp       // хвост пузыря, плитки альбома, цитата
+    val sm = 8.dp       // плашки времени
+    val md = 12.dp      // карточки внутри пузыря
+    val lg = 16.dp      // кнопки, FAB
+    val xl = 20.dp      // карточки настроек/профиля
+    val xxl = 28.dp     // нижнее меню
+    val bubble = 17.dp  // пузырь сообщения
+}
+
+/** Отступы. Шаг 2/4/8. */
+object SalomSpace {
+    val xxs = 2.dp
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+    val bubbleH = 10.dp
+    val bubbleV = 5.dp
+}
+
+object SalomShapes {
+    fun bubble(mine: Boolean) = RoundedCornerShape(
+        topStart = SalomRadius.bubble, topEnd = SalomRadius.bubble,
+        bottomEnd = if (mine) SalomRadius.xs else SalomRadius.bubble,
+        bottomStart = if (mine) SalomRadius.bubble else SalomRadius.xs,
+    )
+    val material = Shapes(
+        extraSmall = RoundedCornerShape(10.dp),
+        small = RoundedCornerShape(14.dp),
+        medium = RoundedCornerShape(18.dp),
+        large = RoundedCornerShape(24.dp),
+        extraLarge = RoundedCornerShape(32.dp),
+    )
+}
+
+private val LocalSalomColors = staticCompositionLocalOf { salomColors(false, LightScheme) }
+private val LocalSalomType = staticCompositionLocalOf { SalomType() }
+
+@Composable
+fun SalomTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val scheme = if (dark) DarkScheme else LightScheme
+    CompositionLocalProvider(
+        LocalSalomColors provides salomColors(dark, scheme),
+        LocalSalomType provides SalomType(),
+    ) {
+        MaterialTheme(colorScheme = scheme, shapes = SalomShapes.material, typography = Typography(), content = content)
+    }
+}
+
+object SalomTheme {
+    val colors: SalomColors @Composable @ReadOnlyComposable get() = LocalSalomColors.current
+    val type: SalomType @Composable @ReadOnlyComposable get() = LocalSalomType.current
+    val isDark: Boolean @Composable @ReadOnlyComposable get() = LocalSalomColors.current.isDark
+}
