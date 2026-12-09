@@ -109,9 +109,13 @@ internal fun ChatGlyph(kind: String, color: Color) {
                 drawArc(color, 15f, 130f, false, Offset(w*.33f,h*.39f), Size(w*.34f,h*.32f), style = Stroke(line))
             }
             "video" -> {
-                drawRoundRect(color, Offset(w * .104f, h * .104f), Size(w * .792f, h * .792f),
-                    androidx.compose.ui.geometry.CornerRadius(w * .25f), style = Stroke(line))
-                drawCircle(color, w * .1875f, center, style = Stroke(line))
+                // Видеокамера: корпус + объектив-треугольник справа.
+                drawRoundRect(color, Offset(w * .08f, h * .26f), Size(w * .58f, h * .48f),
+                    androidx.compose.ui.geometry.CornerRadius(w * .12f), style = Stroke(line))
+                drawPath(Path().apply {
+                    moveTo(w * .66f, h * .43f); lineTo(w * .92f, h * .29f)
+                    lineTo(w * .92f, h * .71f); lineTo(w * .66f, h * .57f); close()
+                }, color, style = Stroke(line, join = StrokeJoin.Round))
             }
             "phone" -> drawPath(Path().apply {
                 moveTo(w * .19f, h * .10f)
