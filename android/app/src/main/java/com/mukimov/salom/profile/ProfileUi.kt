@@ -80,7 +80,13 @@ internal fun PillButton(text: String, modifier: Modifier = Modifier, icon: Strin
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.requiredSize(24.dp).scale(.75f)) { ProfileIcon(icon, fg) }
+            Box(Modifier.requiredSize(24.dp).scale(.75f)) {
+                when (icon) {
+                    "phone", "video" -> com.mukimov.salom.conversation.ChatGlyph(icon, fg)
+                    "chat" -> com.mukimov.salom.ui.components.NavIcon(0, fg)
+                    else -> ProfileIcon(icon, fg)
+                }
+            }
         }
         Text(text, style = SalomTheme.type.label, color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
@@ -99,12 +105,11 @@ internal fun WideButton(text: String, modifier: Modifier = Modifier, background:
     }
 }
 
-/** «Выйти»: белая пилюля с красным текстом (на светлой теме — карточного цвета). */
+/** «Выйти из профиля»: красная пилюля с белым текстом и иконкой. Есть только в профиле. */
 @Composable
 internal fun LogoutButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val dark = SalomTheme.isDark
-    WideButton("Выйти из профиля", modifier, background = if (dark) Color.White else SalomTheme.colors.card,
-        content = SalomTheme.colors.danger, icon = "exit", onClick = onClick)
+    WideButton("Выйти из профиля", modifier, background = SalomTheme.colors.danger,
+        content = Color.White, icon = "exit", onClick = onClick)
 }
 
 /** Строка «название слева — значение справа». */

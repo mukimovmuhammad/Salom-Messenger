@@ -6,6 +6,9 @@ import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.SalomPhotos
 import com.mukimov.salom.profile.ProfileLinks
 import com.mukimov.salom.profile.ShareProfileScreen
+import com.mukimov.salom.profile.PeerProfileContent
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.mukimov.salom.ui.components.Avatar
 
 import com.mukimov.salom.ui.theme.SalomTheme
@@ -37,12 +40,11 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, online: Boolean, onDismiss: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, online: Boolean,
+    onCall: ((video: Boolean) -> Unit)? = null, onDismiss: () -> Unit) {
     var account by remember(person.id) { mutableStateOf<SalomAccount?>(null) }
     var viewingPhoto by remember(person.id) { mutableStateOf(false) }
     var sharingProfile by remember(person.id) { mutableStateOf(false) }
-    var profileMenu by remember(person.id) { mutableStateOf(false) }
     LaunchedEffect(person.id, directory) {
         try { account = directory.peer(person.id) }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -53,68 +55,20 @@ internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, onlin
         person.copy(name = it.name, initials = it.name.trim().take(1).uppercase(),
             username = it.username, avatarUrl = it.avatarUrl)
     } ?: person
-    val about = current?.about.orEmpty()
-    val since = profileJoinedDate(current?.joinedAt)
     val shareUrl = ProfileLinks.shareUrl(profile.username)
-    PreviewScreen("Профиль", dark = false, onClose = onDismiss, trailing = {
-        if (shareUrl != null) Box {
-            IconButton(onClick = { profileMenu = true },
-                modifier = Modifier.semantics { contentDescription = "Меню профиля" }) {
-                ChatGlyph("menu", colors.onSurface)
-            }
-            DropdownMenu(expanded = profileMenu, onDismissRequest = { profileMenu = false }) {
-                DropdownMenuItem(text = { Text("Поделиться профилем") },
-                    onClick = { profileMenu = false; sharingProfile = true })
-            }
-        }
-    }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().height(168.dp)) {
-                Box(Modifier.fillMaxWidth().height(116.dp).salomWallpaper("mountains", SalomTheme.isDark))
-                Surface(Modifier.align(Alignment.BottomCenter).size(106.dp),
-                    color = colors.surface, shape = CircleShape, shadowElevation = 6.dp) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier
-                        .clickable(enabled = profile.avatarUrl.isNotBlank(), role = Role.Button,
-                            onClickLabel = "Посмотреть фото профиля", onClick = { viewingPhoto = true })) {
-                        Avatar(profile, size = 98)
-                    }
-                }
-            }
-            Text(profile.name, Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
-                style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            profile.username.trimStart('@').takeIf(String::isNotBlank)?.let {
-                Text("@$it", Modifier.padding(top = 4.dp), color = colors.onSurfaceVariant, fontSize = 14.sp)
-            }
-            Row(Modifier.padding(top = 10.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(CircleShape)
-                    .background(if (online) Color(0xFF37AD70) else colors.outline))
-                Text(if (online) "В сети" else "Не в сети", Modifier.padding(start = 7.dp),
-                    color = colors.onSurfaceVariant, fontSize = 13.sp)
-            }
-            if (about.isNotBlank() || since != null) {
-                Surface(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 18.dp),
-                    shape = RoundedCornerShape(18.dp), color = colors.surface) {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
-                        if (about.isNotBlank()) PeerDetail("О себе", about)
-                        if (since != null && about.isNotBlank()) HorizontalDivider(color = colors.outlineVariant.copy(alpha = .6f))
-                        if (since != null) PeerDetail("В Саломе с", since)
-                    }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+    Dialog(onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)) {
+            PeerProfileContent(profile, current?.about.orEmpty(), profileJoinedDate(current?.joinedAt), online,
+                onBack = onDismiss, onMessage = onDismiss,
+                onCall = onCall?.let { call -> { video: Boolean -> onDismiss(); call(video) } },
+                onShare = shareUrl?.let { { sharingProfile = true } },
+                onPhoto = if (profile.avatarUrl.isNotBlank()) ({ viewingPhoto = true }) else null)
         }
     }
     if (viewingPhoto) AvatarViewer(profile.avatarUrl) { viewingPhoto = false }
     if (sharingProfile && shareUrl != null) ShareProfileScreen(profile.name, shareUrl) { sharingProfile = false }
-}
-
-@Composable
-private fun PeerDetail(title: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
-    }
 }
 
 @Composable

@@ -1372,7 +1372,8 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     }},dismissButton={TextButton(onClick={showLocationOptions=false}) { Text("Отмена") }})
 
     if (showPeerProfile && activeCall == null) {
-        PeerProfileDialog(person, directory, peerOnline, onDismiss = { showPeerProfile = false })
+        PeerProfileDialog(person, directory, peerOnline,
+            onCall = { video -> startOutgoingCall(video) }, onDismiss = { showPeerProfile = false })
     }
     if (activeCall == null) previewAttachment?.let { attachment ->
         AttachmentViewer(attachment, media, onClose = { previewAttachment = null })

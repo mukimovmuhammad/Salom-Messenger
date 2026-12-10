@@ -214,7 +214,6 @@ internal fun SampleSettingsMenu() {
         ScreenTopBar("Настройки") {}
         SettingsLinks(SettingsPage.ACCOUNT, SettingsPage.PRIVACY, SettingsPage.NOTIFICATIONS, onPage = {})
         SettingsLinks(SettingsPage.UPDATES, SettingsPage.ABOUT, updateAvailable = true, onPage = {})
-        LogoutButton {}
     }
 }
 
@@ -248,6 +247,16 @@ internal fun SampleConnecting() {
         Spacer(Modifier.height(12.dp))
         ChatHeader(samplePeople[0], saved = false, busy = false, peerOnline = true, connecting = true,
             onBack = {}, onOpenProfile = {}, onCall = {}, onWallpapers = {}, onClear = {})
+    }
+}
+
+/** Профиль друга: обложка, статус, кнопки «Написать / Звонок / Видео» и карточка с данными. */
+@Composable
+internal fun SamplePeerProfile() {
+    Box(Modifier.fillMaxWidth().height(760.dp)) {
+        com.mukimov.salom.profile.PeerProfileContent(samplePeople[0].copy(username = "aliya"),
+            about = "Дизайнер из Ташкента. Люблю горы и хороший кофе.", since = "12 марта 2025", online = true,
+            onBack = {}, onMessage = {}, onCall = {}, onShare = {}, onPhoto = null)
     }
 }
 

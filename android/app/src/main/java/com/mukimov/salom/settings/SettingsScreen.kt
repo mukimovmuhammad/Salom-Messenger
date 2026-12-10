@@ -3,7 +3,6 @@ package com.mukimov.salom.settings
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import com.mukimov.salom.ui.theme.SalomTheme
-import com.mukimov.salom.profile.LogoutButton
 import com.mukimov.salom.profile.ScreenTopBar
 import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.AppUpdater
@@ -55,7 +54,7 @@ internal fun Settings(
     lightWallpaper: String, darkWallpaper: String,
     onLightWallpaperChange: (String) -> Unit, onDarkWallpaperChange: (String) -> Unit,
     page: SettingsPage, onPage: (SettingsPage) -> Unit, onExit: () -> Unit, onProfile: () -> Unit,
-    onVerify: () -> Unit, onLogout: () -> Unit, active: Boolean
+    onVerify: () -> Unit, active: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -72,7 +71,6 @@ internal fun Settings(
     var profileVisible by remember { mutableStateOf(store.prefs.getBoolean("privacy_profile_visible", true)) }
     var contactsVisible by remember { mutableStateOf(store.prefs.getBoolean("privacy_contacts_visible", false)) }
     fun storePrivacy(key: String, value: Boolean) { store.prefs.edit().putBoolean(key, value).apply() }
-    var confirmLogout by remember { mutableStateOf(false) }
     val goBack = { if (page == SettingsPage.MENU) onExit() else onPage(SettingsPage.MENU) }
     BackHandler(enabled = active, onBack = goBack)
     val updateStatus by updater.status.collectAsState()
@@ -126,8 +124,6 @@ internal fun Settings(
                             SettingsPage.STORAGE, SettingsPage.APPEARANCE, onPage = onPage)
                         SettingsLinks(SettingsPage.DEVICES, SettingsPage.LINKED, onPage = onPage)
                         SettingsLinks(SettingsPage.UPDATES, SettingsPage.ABOUT, updateAvailable = hasUpdate, onPage = onPage)
-                        Spacer(Modifier.height(12.dp))
-                        LogoutButton(onClick = { confirmLogout = true })
                     }
                     SettingsPage.ACCOUNT, SettingsPage.DEVICES, SettingsPage.LINKED -> SettingsGroup {
                         val section = when (page) {
@@ -206,5 +202,4 @@ internal fun Settings(
             }
         }
     }
-    if (confirmLogout) com.mukimov.salom.profile.LogoutConfirmation(onDismiss = { confirmLogout = false }, onLogout = onLogout)
 }
