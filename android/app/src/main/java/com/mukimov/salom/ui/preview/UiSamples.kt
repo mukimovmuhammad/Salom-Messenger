@@ -249,6 +249,15 @@ internal fun SampleBottomBar() {
     }
 }
 
+/** Нижнее меню с разными выбранными вкладками: короткая и самая длинная подпись. */
+@Composable
+internal fun SampleBottomBars() {
+    val tabs = listOf(0 to "Чаты", 4 to "Каналы", 2 to "Настройки", 3 to "Профиль")
+    Column(Modifier.background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp)) {
+        listOf(0, 4, 2, 3).forEach { SalomBottomBar(tabs, tab = it) {} }
+    }
+}
+
 @Composable
 internal fun SampleMainScreen() {
     Column(Modifier.background(MaterialTheme.colorScheme.background)) {

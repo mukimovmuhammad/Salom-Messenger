@@ -1,6 +1,7 @@
 package com.mukimov.salom
 
 import com.mukimov.salom.ui.preview.SampleChannelCatalog
+import com.mukimov.salom.ui.preview.SampleBottomBars
 import com.mukimov.salom.ui.preview.SampleComposer
 import com.mukimov.salom.ui.preview.SampleConnecting
 import com.mukimov.salom.ui.preview.SampleEditProfile
@@ -39,6 +40,8 @@ class UiScreenshotTest {
 
     @Test fun chatListLight() = shot("chat-list", false) { SampleMainScreen() }
     @Test fun chatListDark() = shot("chat-list", true) { SampleMainScreen() }
+    @Test fun bottomBarLight() = shot("bottom-bar", false) { SampleBottomBars() }
+    @Test fun bottomBarDark() = shot("bottom-bar", true) { SampleBottomBars() }
     @Test fun conversationLight() = shot("conversation", false) { SampleConversation() }
     @Test fun conversationDark() = shot("conversation", true) { SampleConversation() }
     @Test fun conversationChromeLight() = shot("conversation-chrome", false) { SampleConversationChrome() }
