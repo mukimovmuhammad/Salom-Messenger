@@ -75,11 +75,12 @@ private fun JSONObject.rows(key: String): List<JSONObject> {
 }
 
 @Composable
-internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyMine: Boolean, visible: Boolean, onExit: () -> Unit) {
+internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyMine: Boolean, visible: Boolean,
+    initialChannel: String? = null, onExit: () -> Unit) {
     var mine by rememberSaveable { mutableStateOf(initiallyMine) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
-    var active by rememberSaveable { mutableStateOf<String?>(null) }
+    var active by rememberSaveable { mutableStateOf(initialChannel) }
     var discussion by rememberSaveable { mutableStateOf<String?>(null) }
     var postFilter by rememberSaveable { mutableStateOf("all") }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -113,6 +114,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
         when {
             creating -> creating = false
             discussion != null -> { discussion = null; reload() }
+            active != null && initialChannel != null -> onExit()
             active != null -> { active = null; channel = null; reload() }
             else -> onExit()
         }
@@ -283,7 +285,9 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                             onWrite = { writing = true },
                             onShare = { share("Канал «$title» в SALOM" + description.takeIf(String::isNotBlank)?.let { "\n\n$it" }.orEmpty()) },
                             onAvatar = { imageKind = "avatar"; pickImage.launch("image/*") },
-                            onBanner = { imageKind = "banner"; pickImage.launch("image/*") })
+                            onBanner = { imageKind = "banner"; pickImage.launch("image/*") },
+                            isMain = data.optInt("is_main") == 1,
+                            onMakeMain = { act { channel = directory.channel("channels/$channelId/main", "PUT", JSONObject()) } })
                     }
                     item("filters") {
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

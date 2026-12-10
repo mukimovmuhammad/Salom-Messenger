@@ -63,6 +63,7 @@ private val channelIconPaths = mapOf(
     "camera" to "M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM12 10a3 3 0 1 0 0 6 3 3 0 1 0 0-6z",
     "plus" to "M12 5v14M5 12h14",
     "check" to "M5 12.5l4.5 4.5L19 7.5",
+    "chevron" to "M9.5 6l6 6-6 6",
 )
 
 @Composable
@@ -133,7 +134,7 @@ internal fun ChannelHeader(
     title: String, description: String, subscribers: Int, avatarUrl: String, bannerUrl: String,
     isOwner: Boolean, subscribed: Boolean, notifyOn: Boolean, busy: Boolean,
     onSubscribe: () -> Unit, onNotify: () -> Unit, onWrite: () -> Unit, onShare: () -> Unit,
-    onAvatar: () -> Unit, onBanner: () -> Unit,
+    onAvatar: () -> Unit, onBanner: () -> Unit, isMain: Boolean = false, onMakeMain: (() -> Unit)? = null,
 ) {
     val palette = MaterialTheme.colorScheme
     val banner = rememberRemoteImage(bannerUrl)
@@ -155,8 +156,13 @@ internal fun ChannelHeader(
         }
         Text(title, Modifier.padding(top = SalomSpace.md), style = SalomTheme.type.display, maxLines = 2,
             overflow = TextOverflow.Ellipsis)
-        Text(subscribersLabel(subscribers), Modifier.padding(top = SalomSpace.xs), style = SalomTheme.type.bodySmall,
-            color = palette.onSurfaceVariant)
+        Row(Modifier.padding(top = SalomSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+            Text(subscribersLabel(subscribers), style = SalomTheme.type.bodySmall, color = palette.onSurfaceVariant)
+            if (isMain) Text("  ·  Главный канал", style = SalomTheme.type.bodySmall, color = SalomTheme.colors.accent)
+            else if (isOwner && onMakeMain != null) Text("  ·  Сделать главным", Modifier.clip(RoundedCornerShape(SalomRadius.sm))
+                .clickable(enabled = !busy, role = Role.Button, onClick = onMakeMain).padding(vertical = SalomSpace.xs),
+                style = SalomTheme.type.bodySmall, color = SalomTheme.colors.accent)
+        }
         if (description.isNotBlank()) Text(description, Modifier.padding(top = SalomSpace.md), style = SalomTheme.type.body)
         Row(Modifier.fillMaxWidth().padding(top = SalomSpace.lg), horizontalArrangement = Arrangement.spacedBy(SalomSpace.sm),
             verticalAlignment = Alignment.CenterVertically) {

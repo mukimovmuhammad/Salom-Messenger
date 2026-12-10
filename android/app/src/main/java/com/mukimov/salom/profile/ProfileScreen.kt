@@ -179,6 +179,8 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
                 }
             }
 
+            com.mukimov.salom.channels.MainChannelSection(directory, directory.ownId,
+                modifier = Modifier.padding(top = SalomSpace.md))
             Spacer(Modifier.height(SalomSpace.md))
             SalomCard {
                 ProfileAction("Тёмная тема", "moon", checked = dark, minHeight = 54, onClick = { onDark(!dark) }) {

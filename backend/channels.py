@@ -87,6 +87,10 @@ CREATE TABLE IF NOT EXISTS channel_images (
     kind TEXT NOT NULL, revision TEXT NOT NULL, jpeg_base64 TEXT NOT NULL,
     PRIMARY KEY(channel_id, kind)
 );
+CREATE TABLE IF NOT EXISTS profile_main_channels (
+    profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    channel_id TEXT NOT NULL UNIQUE REFERENCES channels(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS channel_notify_prefs (
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -122,7 +126,11 @@ def install_routes(app, connect, current_profile, throttle, push=None):
              THEN 1 ELSE 0 END AS subscribed,
         COALESCE((SELECT enabled FROM channel_notify_prefs WHERE channel_id=c.id AND profile_id=?), 1) AS notify_enabled,
         (SELECT revision FROM channel_images WHERE channel_id=c.id AND kind='avatar') AS avatar_revision,
-        (SELECT revision FROM channel_images WHERE channel_id=c.id AND kind='banner') AS banner_revision
+        (SELECT revision FROM channel_images WHERE channel_id=c.id AND kind='banner') AS banner_revision,
+        CASE WHEN EXISTS(SELECT 1 FROM profile_main_channels m WHERE m.channel_id=c.id)
+             OR (NOT EXISTS(SELECT 1 FROM profile_main_channels m WHERE m.profile_id=c.owner_id)
+                 AND c.id=(SELECT f.id FROM channels f WHERE f.owner_id=c.owner_id ORDER BY f.created,f.id LIMIT 1))
+             THEN 1 ELSE 0 END AS is_main
         FROM channels c JOIN profiles owner ON owner.id=c.owner_id AND owner.is_active=1"""
 
     def public(row):
@@ -166,6 +174,9 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         with connect() as db:
             db.execute("INSERT INTO channels VALUES(?,?,?,?,?,?,?)",
                        (channel_id, actor, body.title, body.title.casefold(), body.description, body.category, time.time()))
+            # Первый канал аккаунта сразу становится главным.
+            db.execute("""INSERT INTO profile_main_channels(profile_id,channel_id) VALUES(?,?)
+                ON CONFLICT(profile_id) DO NOTHING""", (actor, channel_id))
             return get_info(db, actor, channel_id)
 
     @app.get("/channels/{channel_id}")
@@ -173,6 +184,26 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         actor = current_profile(authorization)["id"]
         with connect() as db:
             return get_info(db, actor, str(channel_id))
+
+    @app.put("/channels/{channel_id}/main")
+    def make_main(channel_id: UUID, authorization: str | None = Header(default=None)):
+        """У аккаунта один главный канал: он показывается в профиле."""
+        actor = current_profile(authorization)["id"]
+        throttle("channel-main:" + actor, limit=30)
+        with connect() as db:
+            if get_info(db, actor, str(channel_id))["owner_id"] != actor:
+                raise HTTPException(403, "Главный канал выбирает владелец")
+            db.execute("""INSERT INTO profile_main_channels(profile_id,channel_id) VALUES(?,?)
+                ON CONFLICT(profile_id) DO UPDATE SET channel_id=excluded.channel_id""", (actor, str(channel_id)))
+            return get_info(db, actor, str(channel_id))
+
+    @app.get("/profiles/{profile_id}/main-channel")
+    def main_channel(profile_id: UUID, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        with connect() as db:
+            row = db.execute(info + " WHERE c.owner_id=? ORDER BY is_main DESC,c.created,c.id LIMIT 1",
+                             (actor, actor, str(profile_id))).fetchone()
+        return {"channel": public(row) if row else None}
 
     @app.put("/channels/{channel_id}/image")
     async def put_image(channel_id: UUID, request: Request, kind: ImageKind,

@@ -256,7 +256,10 @@ internal fun SamplePeerProfile() {
     Box(Modifier.fillMaxWidth().height(760.dp)) {
         com.mukimov.salom.profile.PeerProfileContent(samplePeople[0].copy(username = "aliya"),
             about = "Дизайнер из Ташкента. Люблю горы и хороший кофе.", since = "12 марта 2025", online = true,
-            onBack = {}, onMessage = {}, onCall = {}, onShare = {}, onPhoto = null)
+            onBack = {}, onMessage = {}, onCall = {}, onShare = {}, onPhoto = null,
+            channel = { Box(Modifier.padding(top = 12.dp)) {
+                com.mukimov.salom.channels.MainChannelCard("Горы и кофе", 342, "") {}
+            } })
     }
 }
 
@@ -278,7 +281,7 @@ internal fun SampleChannel() {
         com.mukimov.salom.channels.ChannelHeader("Новости SALOM",
             "Обновления приложения, советы и ответы на частые вопросы.", 1284, "", "",
             isOwner = false, subscribed = true, notifyOn = true, busy = false,
-            onSubscribe = {}, onNotify = {}, onWrite = {}, onShare = {}, onAvatar = {}, onBanner = {})
+            onSubscribe = {}, onNotify = {}, onWrite = {}, onShare = {}, onAvatar = {}, onBanner = {}, isMain = true)
         com.mukimov.salom.channels.ChannelPostCard("Вышла версия 0.20.12: новый экран «Поделиться профилем» и аккуратные каналы.",
             1_765_370_000.0, liked = true, likes = 48, comments = 12, views = 1530,
             attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = null)

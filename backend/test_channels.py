@@ -88,3 +88,28 @@ class ChannelTests(TestCase):
             listed = client.get("/channels?q=новости", headers=reader).json()["channels"][0]
             self.assertTrue(listed["avatar_url"] and listed["banner_url"])
             self.assertEqual(client.get("/channel-images/" + made.json()["id"] + "/avatar/" + "0" * 64 + ".jpg").status_code, 404)
+
+    def test_one_main_channel_per_account(self):
+        with TemporaryDirectory() as folder, patch.object(app, "DB", Path(folder) / "main.db"), \
+                patch.object(media, "ROOT", Path(folder) / "media"), patch("app.PushDispatcher"), TestClient(app.app) as client:
+            profiles = [(str(uuid4()), uuid4().hex + uuid4().hex) for _ in range(2)]
+            with app.connect() as db:
+                for profile, token in profiles:
+                    db.execute("INSERT INTO profiles(id,token_hash,name,created,updated) VALUES(?,?,?,?,?)",
+                               (profile, hashlib.sha256(token.encode()).hexdigest(), "QA", time.time(), time.time()))
+            owner, reader = [{"Authorization": f"Bearer {token}"} for _, token in profiles]
+            owner_id = profiles[0][0]
+            self.assertIsNone(client.get(f"/profiles/{owner_id}/main-channel", headers=reader).json()["channel"])
+            first = client.post("/channels", headers=owner, json={"title": "Первый"}).json()
+            second = client.post("/channels", headers=owner, json={"title": "Второй"}).json()
+            self.assertEqual((first["is_main"], second["is_main"]), (1, 0))
+            shown = client.get(f"/profiles/{owner_id}/main-channel", headers=reader).json()["channel"]
+            self.assertEqual(shown["id"], first["id"])
+            self.assertEqual(client.put(f"/channels/{second['id']}/main", headers=reader).status_code, 403)
+            switched = client.put(f"/channels/{second['id']}/main", headers=owner)
+            self.assertEqual((switched.status_code, switched.json()["is_main"]), (200, 1))
+            mine = client.get("/channels?mine=true", headers=owner).json()["channels"]
+            self.assertEqual(sorted(c["is_main"] for c in mine), [0, 1])
+            shown = client.get(f"/profiles/{owner_id}/main-channel", headers=reader).json()["channel"]
+            self.assertEqual(shown["id"], second["id"])
+            self.assertEqual(client.get(f"/profiles/{owner_id}/main-channel").status_code, 401)

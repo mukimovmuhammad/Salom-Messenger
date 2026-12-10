@@ -37,7 +37,7 @@ internal fun peerCoverTheme(id: String): Int = Math.floorMod(id.hashCode(), Prof
 internal fun PeerProfileContent(
     profile: Person, about: String, since: String?, online: Boolean,
     onBack: () -> Unit, onMessage: () -> Unit, onCall: ((video: Boolean) -> Unit)?,
-    onShare: (() -> Unit)?, onPhoto: (() -> Unit)?,
+    onShare: (() -> Unit)?, onPhoto: (() -> Unit)?, channel: (@Composable () -> Unit)? = null,
 ) {
     val palette = MaterialTheme.colorScheme
     val dark = SalomTheme.isDark
@@ -91,6 +91,7 @@ internal fun PeerProfileContent(
                     if (since != null) { if (!first) ProfileDivider(); InfoRow("В Саломе с", since) }
                 }
             }
+            channel?.invoke()
             Spacer(Modifier.height(SalomSpace.xl))
         }
     }
