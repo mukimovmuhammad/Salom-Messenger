@@ -123,6 +123,35 @@ internal fun ProfileIcon(icon: String, color: Color) {
                     point(14f, 16f)
                     start(9f, 15f); point(15f, 9f)
                 }
+                "edit" -> {
+                    start(4f, 20f); point(4f, 16f); point(15f, 5f); point(19f, 9f); point(8f, 20f); close()
+                    start(13f, 7f); point(17f, 11f)
+                }
+                "qr" -> {
+                    start(4f, 4f); point(10f, 4f); point(10f, 10f); point(4f, 10f); close()
+                    start(14f, 4f); point(20f, 4f); point(20f, 10f); point(14f, 10f); close()
+                    start(4f, 14f); point(10f, 14f); point(10f, 20f); point(4f, 20f); close()
+                    start(14f, 14f); point(14f, 20f)
+                    start(17f, 14f); point(20f, 14f)
+                    start(17f, 17f); point(17f, 20f); point(20f, 20f)
+                }
+                "palette" -> {
+                    start(12f, 3f)
+                    cubicTo(4f * u, 3f * u, 2f * u, 12f * u, 6f * u, 17f * u)
+                    cubicTo(8f * u, 19.5f * u, 11f * u, 19f * u, 11f * u, 17f * u)
+                    cubicTo(11f * u, 15f * u, 13f * u, 14f * u, 15f * u, 15f * u)
+                    cubicTo(19f * u, 16f * u, 22f * u, 13f * u, 21f * u, 10f * u)
+                    cubicTo(20f * u, 6f * u, 16f * u, 3f * u, 12f * u, 3f * u)
+                    close()
+                    addOval(androidx.compose.ui.geometry.Rect(7f * u, 9f * u, 9f * u, 11f * u))
+                    addOval(androidx.compose.ui.geometry.Rect(11f * u, 6f * u, 13f * u, 8f * u))
+                    addOval(androidx.compose.ui.geometry.Rect(15f * u, 8f * u, 17f * u, 10f * u))
+                }
+                "camera" -> {
+                    start(3f, 8f); point(7f, 8f); point(9f, 5f); point(15f, 5f); point(17f, 8f)
+                    point(21f, 8f); point(21f, 19f); point(3f, 19f); close()
+                    addOval(androidx.compose.ui.geometry.Rect(8.5f * u, 9.5f * u, 15.5f * u, 16.5f * u))
+                }
                 else -> { start(9f, 7f); point(14f, 12f); point(9f, 17f) }
             }
         }

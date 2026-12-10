@@ -63,10 +63,14 @@ data class SalomColors(
     val emojiMetaBackground: Color,
     val mediaMetaBackground: Color,
     val panel: Color,
+    /** Фон карточек-групп (профиль, настройки): тёмно-серый на чёрном / белый на светлом. */
+    val card: Color,
     val panelBorder: Color,
     val unreadBadge: Color,
     val onUnreadBadge: Color,
     val recording: Color,
+    /** Опасное действие (выход, удаление): насыщенный красный, читается и на белом. */
+    val danger: Color,
 )
 
 private val LightScheme = lightColorScheme(
@@ -88,8 +92,8 @@ private val LightScheme = lightColorScheme(
 
 private val DarkScheme = darkColorScheme(
     primary = SalomPalette.BlueLight, onPrimary = Color(0xFF0A1A33), primaryContainer = Color(0xFF244C8F),
-    onPrimaryContainer = Color(0xFFEAF2FF), background = Color(0xFF151515),
-    surface = Color(0xFF222222), surfaceVariant = Color(0xFF333333), onSurface = Color(0xFFF2F2F2),
+    onPrimaryContainer = Color(0xFFEAF2FF), background = Color(0xFF0B0B0D),
+    surface = Color(0xFF1C1C1F), surfaceVariant = Color(0xFF333333), onSurface = Color(0xFFF2F2F2),
     onSurfaceVariant = Color(0xFFC1C1C1),
     secondary = Color(0xFFD0D0D0), onSecondary = Color(0xFF252525),
     secondaryContainer = Color(0xFF363636), onSecondaryContainer = Color(0xFFF2F2F2),
@@ -97,7 +101,7 @@ private val DarkScheme = darkColorScheme(
     tertiaryContainer = Color(0xFF393939), onTertiaryContainer = Color(0xFFF0F0F0),
     inversePrimary = SalomPalette.Blue, inverseSurface = Color(0xFFE7E7E7),
     inverseOnSurface = Color(0xFF262626), surfaceTint = SalomPalette.BlueLight,
-    surfaceDim = Color(0xFF151515), surfaceBright = Color(0xFF393939),
+    surfaceDim = Color(0xFF0B0B0D), surfaceBright = Color(0xFF393939),
     surfaceContainerLowest = Color(0xFF101010), surfaceContainerLow = Color(0xFF1D1D1D),
     surfaceContainer = Color(0xFF242424), surfaceContainerHigh = Color(0xFF2C2C2C),
     surfaceContainerHighest = Color(0xFF343434),
@@ -121,11 +125,13 @@ private fun salomColors(dark: Boolean, scheme: ColorScheme) = SalomColors(
     locationIcon = SalomPalette.LocationIcon,
     emojiMetaBackground = if (dark) Color(0x30242424) else Color(0x20FFFFFF),
     mediaMetaBackground = Color.Black.copy(alpha = .78f),
-    panel = if (dark) Color(0xFF161616) else Color.White,
+    panel = if (dark) Color(0xFF161618) else Color.White,
+    card = if (dark) Color(0xFF1C1C1F) else Color.White,
     panelBorder = if (dark) scheme.onSurface.copy(alpha = .15f) else scheme.outlineVariant.copy(alpha = .8f),
     unreadBadge = scheme.primary,
     onUnreadBadge = scheme.onPrimary,
     recording = if (dark) Color(0xFFF38E89) else Color(0xFFAF3934),
+    danger = Color(0xFFE5393F),
 )
 
 /** Шкала текста. Новые размеры не придумываем — выбираем ближайший стиль отсюда. */

@@ -3,6 +3,26 @@ package com.mukimov.salom.ui.preview
 import com.mukimov.salom.Message
 import com.mukimov.salom.Person
 import com.mukimov.salom.chats.InboxChatRow
+import com.mukimov.salom.channels.CategoryBadge
+import com.mukimov.salom.channels.CategoryCover
+import com.mukimov.salom.channels.ChannelCategoryRail
+import com.mukimov.salom.profile.CircleIconButton
+import com.mukimov.salom.profile.EditProfileScreen
+import com.mukimov.salom.profile.InfoRow
+import com.mukimov.salom.profile.LogoutButton
+import com.mukimov.salom.profile.PillButton
+import com.mukimov.salom.profile.ProfileAction
+import com.mukimov.salom.profile.ProfileCover
+import com.mukimov.salom.profile.ProfileDivider
+import com.mukimov.salom.profile.ProfileThemePicker
+import com.mukimov.salom.profile.SalomCard
+import com.mukimov.salom.profile.ScreenTopBar
+import com.mukimov.salom.settings.SettingsLinks
+import com.mukimov.salom.settings.SettingsPage
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.unit.sp
+import com.mukimov.salom.ui.components.Avatar
 import com.mukimov.salom.conversation.ChatMessage
 import com.mukimov.salom.conversation.ChatEmptyState
 import com.mukimov.salom.conversation.ChatHeader
@@ -17,10 +37,15 @@ import com.mukimov.salom.ui.components.Header
 import com.mukimov.salom.ui.components.SalomBottomBar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,6 +140,97 @@ internal fun SampleComposer() {
     }
 }
 
+/** «Мой профиль» по образцу владельца: тема фоном, круглые кнопки, пилюли, карточки, «Выйти». */
+@Composable
+internal fun SampleProfile(theme: Int = 1) {
+    val dark = SalomTheme.isDark
+    val palette = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().background(palette.background)) {
+        Box(Modifier.fillMaxWidth().height(236.dp)) {
+            ProfileCover(theme, dark, Modifier.fillMaxWidth().height(170.dp))
+            Box(Modifier.fillMaxWidth().height(170.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to palette.background.copy(alpha = .15f), 1f to palette.background)))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Мой профиль", Modifier.weight(1f), style = SalomTheme.type.title)
+                CircleIconButton("menu", "Меню") {}
+                CircleIconButton("settings", "Настройки") {}
+            }
+            Box(Modifier.align(Alignment.BottomCenter).size(124.dp).clip(CircleShape).background(palette.background)
+                .padding(4.dp), contentAlignment = Alignment.Center) { Avatar(samplePeople[0], 116) }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(samplePeople[0].name, Modifier.padding(top = 12.dp), style = SalomTheme.type.title.copy(fontSize = 24.sp))
+            Text("@aliya · в Саломе с 12 марта 2026", Modifier.padding(top = 4.dp), style = SalomTheme.type.bodySmall,
+                color = palette.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Изменить", Modifier.weight(1.1f), icon = "edit", filled = true) {}
+                PillButton("Поделиться", Modifier.weight(1.2f), icon = "qr") {}
+                PillButton("Тема", Modifier.weight(.9f), icon = "palette") {}
+            }
+            Spacer(Modifier.height(16.dp))
+            SalomCard { InfoRow("О себе", "Дизайнер, люблю горы ⛰"); ProfileDivider(); InfoRow("Email", "aliya@example.com") }
+            Spacer(Modifier.height(12.dp))
+            SalomCard {
+                ProfileAction("Тёмная тема", "moon", checked = dark, minHeight = 54, onClick = {}) {
+                    Switch(dark, onCheckedChange = null, colors = SwitchDefaults.colors(
+                        checkedTrackColor = SalomTheme.colors.accent, checkedThumbColor = SalomTheme.colors.onAccent))
+                }
+                ProfileDivider(); ProfileAction("Мои каналы", "channels", minHeight = 54, onClick = {})
+                ProfileDivider(); ProfileAction("Настройки", "settings", minHeight = 54, onClick = {})
+            }
+            Spacer(Modifier.height(20.dp))
+            LogoutButton {}
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Выбор темы профиля (три превью). */
+@Composable
+internal fun SampleProfileThemePicker(theme: Int = 1) {
+    Box(Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+        ProfileThemePicker(theme, SalomTheme.isDark) {}
+    }
+}
+
+@Composable
+internal fun SampleEditProfile() = EditProfileScreen("Алия Каримова", "aliya", "Дизайнер, люблю горы",
+    "aliya@example.com", "", "", avatarBusy = false, onPhoto = {}, onBack = {}) { _, _, _ -> }
+
+@Composable
+internal fun SampleSettingsMenu() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenTopBar("Настройки") {}
+        SettingsLinks(SettingsPage.ACCOUNT, SettingsPage.PRIVACY, SettingsPage.NOTIFICATIONS, onPage = {})
+        SettingsLinks(SettingsPage.UPDATES, SettingsPage.ABOUT, updateAvailable = true, onPage = {})
+        LogoutButton {}
+    }
+}
+
+/** Каталог каналов: лента категорий, обложка канала и строки списка. */
+@Composable
+internal fun SampleChannelCatalog() {
+    val accent = SalomTheme.colors.accent
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp)) {
+        ChannelCategoryRail("music", accent, {}) {}
+        Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(20.dp))) {
+            CategoryCover("games", Modifier.matchParentSize())
+            Text("Игровой клуб", Modifier.align(Alignment.BottomStart).padding(14.dp),
+                style = SalomTheme.type.title, color = Color.White)
+        }
+        Spacer(Modifier.height(8.dp))
+        listOf("news" to "Новости дня", "movies" to "Киноман", "other" to "Разное").forEach { (cat, title) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CategoryBadge(cat, 44)
+                Text(title, style = SalomTheme.type.subtitle)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SampleBottomBar() {
     Box(Modifier.background(MaterialTheme.colorScheme.background)) {
@@ -151,6 +267,12 @@ internal fun SamplePage(dark: Boolean, content: @Composable () -> Unit) = SalomT
 
 @Preview(name = "Поле ввода", widthDp = 360)
 @Composable private fun ComposerPreview() = SamplePage(false) { SampleComposer() }
+
+@Preview(name = "Темы профиля", widthDp = 360)
+@Composable private fun ProfileThemesPreview() = SamplePage(true) { SampleProfile() }
+
+@Preview(name = "Каталог каналов", widthDp = 360)
+@Composable private fun ChannelCatalogPreview() = SamplePage(false) { SampleChannelCatalog() }
 
 @Preview(name = "Переписка — тёмная", widthDp = 360)
 @Composable private fun ConversationDarkPreview() = SamplePage(true) { SampleConversation() }

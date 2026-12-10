@@ -1,5 +1,6 @@
 package com.mukimov.salom.profile
 
+import com.mukimov.salom.ui.theme.SalomSpace
 import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.Person
@@ -7,7 +8,6 @@ import com.mukimov.salom.chats.SalomAccount
 import com.mukimov.salom.conversation.AvatarViewer
 import com.mukimov.salom.conversation.ChatGlyph
 import com.mukimov.salom.conversation.profileJoinedDate
-import com.mukimov.salom.conversation.salomWallpaper
 import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.DirectoryException
 import com.mukimov.salom.data.SalomPhotos
@@ -28,7 +28,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
@@ -56,6 +55,8 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
     var showAvatar by rememberSaveable { mutableStateOf(false) }
     var showShare by rememberSaveable { mutableStateOf(false) }
     var showProfileMenu by remember { mutableStateOf(false) }
+    var showThemes by rememberSaveable { mutableStateOf(false) }
+    var profileTheme by remember { mutableIntStateOf(store.profileTheme()) }
     val shareUrl = ProfileLinks.shareUrl(username)
     var profileDetails by remember(directory.ownId) { mutableStateOf<SalomAccount?>(null) }
     LaunchedEffect(directory) {
@@ -90,99 +91,113 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
     val choosePhoto = {
         picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(195.dp)) {
-            Box(Modifier.fillMaxWidth().height(144.dp).salomWallpaper("mountains", dark))
-            Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
-                Surface(shape = CircleShape, color = palette.surface) {
-                    IconButton(onClick = { showProfileMenu = true },
-                        modifier = Modifier.semantics { contentDescription = "Меню профиля" }) {
-                        ChatGlyph("menu", palette.onSurface)
+    val openShare = {
+        if (shareUrl == null) {
+            android.widget.Toast.makeText(context, "Сначала укажи имя пользователя в профиле.",
+                android.widget.Toast.LENGTH_SHORT).show()
+            edit = true
+        } else showShare = true
+    }
+    if (edit) {
+        androidx.activity.compose.BackHandler { edit = false }
+        EditProfileScreen(name, username, visibleAbout, email, phone, avatarUrl, avatarBusy,
+            onPhoto = choosePhoto, onBack = { edit = false }) { saveName, saveUsername, saveAbout ->
+            val profile = directory.publish(saveName, saveUsername, saveAbout)
+            profileDetails = profile
+            store.save("name", saveName); store.save("about", saveAbout); store.save("username", saveUsername)
+            store.save("about_pending", if (profile.about == null) "yes" else "no")
+            if (profile.about == null && saveAbout.isNotBlank()) {
+                avatarMessage = "«О себе» сохранено на телефоне. Другие увидят его после обновления сервера и повторного сохранения."
+            }
+            onChanged(); edit = false
+        }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        // Шапка: тема профиля мягким фоном, сверху заголовок и круглые кнопки.
+        Box(Modifier.fillMaxWidth().height(236.dp)) {
+            ProfileCover(profileTheme, dark, Modifier.fillMaxWidth().height(170.dp))
+            Box(Modifier.fillMaxWidth().height(170.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to palette.background.copy(alpha = .15f), 1f to palette.background)))
+            Row(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.lg, vertical = SalomSpace.md),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SalomSpace.sm)) {
+                Text("Мой профиль", Modifier.weight(1f), style = SalomTheme.type.title)
+                Box {
+                    CircleIconButton("menu", "Меню профиля") { showProfileMenu = true }
+                    DropdownMenu(expanded = showProfileMenu, onDismissRequest = { showProfileMenu = false }) {
+                        DropdownMenuItem(text = { Text("Сменить фото профиля") }, enabled = !avatarBusy,
+                            onClick = { showProfileMenu = false; choosePhoto() })
+                        DropdownMenuItem(text = { Text("Тема профиля") },
+                            onClick = { showProfileMenu = false; showThemes = true })
+                        DropdownMenuItem(text = { Text("Поделиться профилем") },
+                            onClick = { showProfileMenu = false; openShare() })
                     }
                 }
-                DropdownMenu(expanded = showProfileMenu, onDismissRequest = { showProfileMenu = false }) {
-                    DropdownMenuItem(text = { Text("Сменить фото профиля") }, enabled = !avatarBusy,
-                        onClick = { showProfileMenu = false; choosePhoto() })
-                    DropdownMenuItem(text = { Text("Поделиться профилем") },
-                        onClick = {
-                            showProfileMenu = false
-                            if (shareUrl == null) {
-                                android.widget.Toast.makeText(context, "Сначала укажи имя пользователя в профиле.",
-                                    android.widget.Toast.LENGTH_SHORT).show()
-                                edit = true
-                            } else showShare = true
-                        })
-                }
+                CircleIconButton("settings", "Настройки", onClick = onSettings)
             }
             Box(
-                Modifier.align(Alignment.BottomCenter).size(110.dp).shadow(9.dp, CircleShape)
-                    .clip(CircleShape).background(palette.surface)
+                Modifier.align(Alignment.BottomCenter).size(124.dp).clip(CircleShape)
+                    .background(palette.background).padding(4.dp).clip(CircleShape)
                     .clickable(enabled = !avatarBusy, role = Role.Button,
                         onClick = { if (avatarUrl.isBlank()) choosePhoto() else showAvatar = true })
                     .semantics { contentDescription = if (avatarUrl.isBlank()) "Добавить фото профиля" else "Посмотреть фото профиля" },
                 contentAlignment = Alignment.Center
             ) {
-                Avatar(Person("me", name, name.trim().take(1).uppercase().ifEmpty { "С" }, AvatarDefault, "", avatarUrl = avatarUrl), 102)
-                if (avatarBusy) CircularProgressIndicator(Modifier.size(28.dp), color = palette.onSurface, strokeWidth = 3.dp)
+                Avatar(Person("me", name, name.trim().take(1).uppercase().ifEmpty { "С" }, AvatarDefault, "", avatarUrl = avatarUrl), 116)
+                if (avatarBusy) CircularProgressIndicator(Modifier.size(28.dp), color = SalomTheme.colors.accent, strokeWidth = 3.dp)
             }
         }
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 20.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = SalomSpace.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(14.dp))
-            Text(name, style = MaterialTheme.typography.headlineMedium, fontSize = 30.sp, lineHeight = 36.sp,
-                letterSpacing = (-.55).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            if (username.isNotBlank()) {
-                Text("@$username", modifier = Modifier.padding(top = 4.dp),
-                    fontSize = 14.sp, color = palette.onSurfaceVariant, fontWeight = FontWeight.Medium)
+            Text(name, Modifier.padding(top = SalomSpace.md), style = SalomTheme.type.title.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                textAlign = TextAlign.Center)
+            val subtitle = listOfNotNull(username.takeIf(String::isNotBlank)?.let { "@$it" },
+                profileJoinedDate(profileDetails?.joinedAt)?.let { "в Саломе с $it" }).joinToString(" · ")
+            if (subtitle.isNotEmpty()) Text(subtitle, Modifier.padding(top = SalomSpace.xs), style = SalomTheme.type.bodySmall,
+                color = palette.onSurfaceVariant, textAlign = TextAlign.Center)
+            Row(Modifier.fillMaxWidth().padding(top = SalomSpace.lg), horizontalArrangement = Arrangement.spacedBy(SalomSpace.sm)) {
+                PillButton("Изменить", Modifier.weight(1.1f), icon = "edit", filled = true) { edit = true }
+                PillButton("Поделиться", Modifier.weight(1.2f), icon = "qr", onClick = openShare)
+                PillButton("Тема", Modifier.weight(.9f), icon = "palette") { showThemes = true }
             }
-            Button(onClick = { edit = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                shape = RoundedCornerShape(13.dp)) { Text("Редактировать") }
-            avatarMessage?.let { Text(it, color = palette.onSurfaceVariant, fontSize = 12.sp, textAlign = TextAlign.Center) }
-            syncError?.let { Text(it, color = palette.error, fontSize = 12.sp, modifier = Modifier.padding(8.dp)) }
+            avatarMessage?.let { Text(it, Modifier.padding(top = SalomSpace.sm), color = palette.onSurfaceVariant,
+                style = SalomTheme.type.caption, textAlign = TextAlign.Center) }
+            syncError?.let { Text(it, Modifier.padding(top = SalomSpace.sm), color = palette.error, style = SalomTheme.type.caption) }
 
             val details = listOfNotNull(
-                phone.takeIf(String::isNotBlank)?.let { "Телефон" to it },
-                email.takeIf(String::isNotBlank)?.let { "Email" to it },
                 visibleAbout.takeIf(String::isNotBlank)?.let { "О себе" to it },
-                profileJoinedDate(profileDetails?.joinedAt)?.let { "В Саломе с" to it },
+                email.takeIf(String::isNotBlank)?.let { "Email" to it },
+                phone.takeIf(String::isNotBlank)?.let { "Телефон" to it },
             )
             if (details.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Surface(shape = RoundedCornerShape(20.dp), color = palette.surface) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
-                        details.forEachIndexed { index, (label, value) ->
-                            if (index != 0) HorizontalDivider(color = palette.outlineVariant.copy(alpha = .55f))
-                            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(label, Modifier.weight(.36f), color = palette.onSurfaceVariant, fontSize = 14.sp)
-                                Text(value, Modifier.weight(.64f), fontSize = 14.sp, lineHeight = 20.sp,
-                                    textAlign = TextAlign.End, fontWeight = FontWeight.Medium)
-                            }
-                        }
+                Spacer(Modifier.height(SalomSpace.lg))
+                SalomCard {
+                    details.forEachIndexed { index, (label, value) ->
+                        if (index != 0) ProfileDivider()
+                        InfoRow(label, value)
                     }
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            Surface(shape = RoundedCornerShape(20.dp), color = palette.surface) {
-                Column(Modifier.fillMaxWidth()) {
-                    ProfileAction("Тёмная тема", "moon", checked = dark, onClick = { onDark(!dark) }) {
-                        Switch(dark, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = SalomTheme.colors.accent, checkedThumbColor = SalomTheme.colors.onAccent))
-                    }
-                    ProfileDivider()
-                    ProfileAction("Аккаунт", "person", onClick = { showAccount = true })
-                    ProfileDivider()
-                    ProfileAction("Мои каналы", "channels", onClick = onChannels)
-                    ProfileDivider()
-                    ProfileAction("Настройки", "settings", onClick = onSettings)
-                    ProfileDivider()
-                    ProfileAction("Выйти из профиля", "exit", color = palette.error, onClick = { confirmLogout = true })
+            Spacer(Modifier.height(SalomSpace.md))
+            SalomCard {
+                ProfileAction("Тёмная тема", "moon", checked = dark, minHeight = 54, onClick = { onDark(!dark) }) {
+                    Switch(dark, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = SalomTheme.colors.accent, checkedThumbColor = SalomTheme.colors.onAccent))
                 }
+                ProfileDivider()
+                ProfileAction("Аккаунт и вход", "person", minHeight = 54, onClick = { showAccount = true })
+                ProfileDivider()
+                ProfileAction("Мои каналы", "channels", minHeight = 54, onClick = onChannels)
+                ProfileDivider()
+                ProfileAction("Настройки", "settings", minHeight = 54, onClick = onSettings)
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(SalomSpace.xl))
+            LogoutButton { confirmLogout = true }
+            Spacer(Modifier.height(SalomSpace.xl))
         }
     }
+    if (showThemes) ProfileThemeDialog(profileTheme, dark,
+        onSelect = { profileTheme = it; store.saveProfileTheme(it) }, onDismiss = { showThemes = false })
     if (showAccount) ProfileAccountDialog(directory, onClose = { showAccount = false }, onVerify = {
         showAccount = false
         onVerify()
@@ -212,42 +227,10 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
     if (confirmLogout) LogoutConfirmation(onDismiss = { confirmLogout = false }, onLogout = onLogout)
     if (showAvatar && avatarUrl.isNotBlank()) AvatarViewer(avatarUrl) { showAvatar = false }
     if (showShare && shareUrl != null) ShareProfileScreen(name, shareUrl) { showShare = false }
-    if (edit) {
-        var newName by remember { mutableStateOf(name) }; var newAbout by remember { mutableStateOf(visibleAbout) }; var newUsername by remember { mutableStateOf(username) }
-        val usernameValid = newUsername.isEmpty() || newUsername.matches(Regex("[a-zA-Z][a-zA-Z0-9_]{3,23}"))
-        var saving by remember { mutableStateOf(false) }
-        var saveError by remember { mutableStateOf<String?>(null) }
-        AlertDialog(onDismissRequest = { if (!saving) edit = false }, title = { Text("Твой профиль") }, text = { Column {
-            OutlinedTextField(newName, { newName = it.take(40) }, label = { Text("Имя") }, singleLine = true)
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(newUsername, { newUsername = it.removePrefix("@").take(24) }, label = { Text("@username") }, singleLine = true, isError = !usernameValid, supportingText = { Text("4–24: латинские буквы, цифры и _") })
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(newAbout, { newAbout = it.take(160) }, label = { Text("О себе") }, maxLines = 3)
-            saveError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-            Text("Имя, username и «О себе» видны в профиле. Email виден только тебе.", fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-        } }, confirmButton = { TextButton(onClick = {
-            saving = true; saveError = null
-            val saveName = newName.trim(); val saveUsername = newUsername; val saveAbout = newAbout.trim()
-            scope.launch {
-                try {
-                    val profile = directory.publish(saveName, saveUsername, saveAbout)
-                    profileDetails = profile
-                    store.save("name", saveName); store.save("about", saveAbout); store.save("username", saveUsername)
-                    store.save("about_pending", if (profile.about == null) "yes" else "no")
-                    if (profile.about == null && saveAbout.isNotBlank()) {
-                        avatarMessage = "«О себе» сохранено на телефоне. Другие увидят его после обновления сервера и повторного сохранения."
-                    }
-                    onChanged(); edit = false
-                } catch (exception: DirectoryException) { saveError = exception.message }
-                finally { saving = false }
-            }
-        }, enabled = !saving && newName.isNotBlank() && usernameValid) { Text(if (saving) "Сохраняем…" else "Сохранить", color = MaterialTheme.colorScheme.onSurface) } }, dismissButton = { TextButton(onClick = { if (!saving) edit = false }, enabled = !saving) { Text("Отмена", color = MaterialTheme.colorScheme.onSurface) } })
-    }
 }
 
 @Composable
-private fun LogoutConfirmation(onDismiss: () -> Unit, onLogout: () -> Unit) {
+internal fun LogoutConfirmation(onDismiss: () -> Unit, onLogout: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Выйти из профиля?") },

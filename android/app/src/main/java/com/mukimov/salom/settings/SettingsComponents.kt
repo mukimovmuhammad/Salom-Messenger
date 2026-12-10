@@ -27,8 +27,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().surfacePanel(RoundedCornerShape(18.dp)).padding(vertical = 3.dp),
-        content = content)
+    com.mukimov.salom.profile.SalomCard(Modifier.padding(vertical = 0.dp), content = content)
 }
 
 @Composable

@@ -1,6 +1,11 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.preview.SampleChannelCatalog
 import com.mukimov.salom.ui.preview.SampleComposer
+import com.mukimov.salom.ui.preview.SampleEditProfile
+import com.mukimov.salom.ui.preview.SampleProfile
+import com.mukimov.salom.ui.preview.SampleProfileThemePicker
+import com.mukimov.salom.ui.preview.SampleSettingsMenu
 import com.mukimov.salom.ui.preview.SampleConversation
 import com.mukimov.salom.ui.preview.SampleConversationChrome
 import com.mukimov.salom.ui.preview.SampleMainScreen
@@ -39,4 +44,14 @@ class UiScreenshotTest {
     @Test fun conversationChromeDark() = shot("conversation-chrome", true) { SampleConversationChrome() }
     @Test fun composerLight() = shot("composer", false) { SampleComposer() }
     @Test fun composerDark() = shot("composer", true) { SampleComposer() }
+    @Test fun profileLight() = shot("profile", false) { SampleProfile(theme = 2) }
+    @Test fun profileDark() = shot("profile", true) { SampleProfile(theme = 1) }
+    @Test fun profileThemesLight() = shot("profile-themes", false) { SampleProfileThemePicker(theme = 3) }
+    @Test fun profileThemesDark() = shot("profile-themes", true) { SampleProfileThemePicker(theme = 1) }
+    @Test fun editProfileLight() = shot("edit-profile", false) { SampleEditProfile() }
+    @Test fun editProfileDark() = shot("edit-profile", true) { SampleEditProfile() }
+    @Test fun settingsLight() = shot("settings", false) { SampleSettingsMenu() }
+    @Test fun settingsDark() = shot("settings", true) { SampleSettingsMenu() }
+    @Test fun channelCatalogLight() = shot("channel-catalog", false) { SampleChannelCatalog() }
+    @Test fun channelCatalogDark() = shot("channel-catalog", true) { SampleChannelCatalog() }
 }

@@ -253,7 +253,7 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
                                 { darkWallpaper = it; store.save("chat_wallpaper_dark", it) },
                                 settingsPage,
                                 onPage = { settingsPage = it }, onExit = { tab = settingsReturnTab }, onProfile = { tab = 3 },
-                                onVerify = { securingAccount = true },
+                                onVerify = { securingAccount = true }, onLogout = logout,
                                 active = tab == 2)
                             else -> Profile(store, profileVersion, directory, directoryError, dark, changeTheme,
                                 onSettings = { settingsPage = SettingsPage.MENU; settingsReturnTab = 3; tab = 2 },

@@ -1,5 +1,10 @@
 package com.mukimov.salom.settings
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import com.mukimov.salom.ui.theme.SalomTheme
+import com.mukimov.salom.profile.LogoutButton
+import com.mukimov.salom.profile.ScreenTopBar
 import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.AppUpdater
 import com.mukimov.salom.Person
@@ -50,7 +55,7 @@ internal fun Settings(
     lightWallpaper: String, darkWallpaper: String,
     onLightWallpaperChange: (String) -> Unit, onDarkWallpaperChange: (String) -> Unit,
     page: SettingsPage, onPage: (SettingsPage) -> Unit, onExit: () -> Unit, onProfile: () -> Unit,
-    onVerify: () -> Unit, active: Boolean
+    onVerify: () -> Unit, onLogout: () -> Unit, active: Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -67,6 +72,7 @@ internal fun Settings(
     var profileVisible by remember { mutableStateOf(store.prefs.getBoolean("privacy_profile_visible", true)) }
     var contactsVisible by remember { mutableStateOf(store.prefs.getBoolean("privacy_contacts_visible", false)) }
     fun storePrivacy(key: String, value: Boolean) { store.prefs.edit().putBoolean(key, value).apply() }
+    var confirmLogout by remember { mutableStateOf(false) }
     val goBack = { if (page == SettingsPage.MENU) onExit() else onPage(SettingsPage.MENU) }
     BackHandler(enabled = active, onBack = goBack)
     val updateStatus by updater.status.collectAsState()
@@ -90,16 +96,7 @@ internal fun Settings(
     }
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp)) {
-            Text(page.title, Modifier.align(Alignment.Center).padding(horizontal = 60.dp),
-                textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            IconButton(onClick = goBack, modifier = Modifier.align(Alignment.CenterStart)
-                .semantics { contentDescription = "Назад" }) {
-                Box(Modifier.size(38.dp).surfacePanel(RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
-                    ProfileIcon("back", colors.onSurface)
-                }
-            }
-        }
+        Box(Modifier.widthIn(max = 560.dp).fillMaxWidth()) { ScreenTopBar(page.title, goBack) }
         key(page) {
             val scroll = if (page == SettingsPage.MENU) menuScroll else rememberScrollState()
             Column(Modifier.weight(1f).widthIn(max = 560.dp).fillMaxWidth().verticalScroll(scroll)
@@ -112,7 +109,7 @@ internal fun Settings(
                             Person("settings-profile", name, name.take(1).uppercase(), AvatarDefault, "",
                                 username = store.text("username").trim().trimStart('@'), avatarUrl = store.text("avatar_url"))
                         }
-                        Row(Modifier.fillMaxWidth().surfacePanel(RoundedCornerShape(20.dp))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(SalomTheme.colors.card)
                             .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile)
                             .padding(horizontal = 15.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -129,6 +126,8 @@ internal fun Settings(
                             SettingsPage.STORAGE, SettingsPage.APPEARANCE, onPage = onPage)
                         SettingsLinks(SettingsPage.DEVICES, SettingsPage.LINKED, onPage = onPage)
                         SettingsLinks(SettingsPage.UPDATES, SettingsPage.ABOUT, updateAvailable = hasUpdate, onPage = onPage)
+                        Spacer(Modifier.height(12.dp))
+                        LogoutButton(onClick = { confirmLogout = true })
                     }
                     SettingsPage.ACCOUNT, SettingsPage.DEVICES, SettingsPage.LINKED -> SettingsGroup {
                         val section = when (page) {
@@ -207,4 +206,5 @@ internal fun Settings(
             }
         }
     }
+    if (confirmLogout) com.mukimov.salom.profile.LogoutConfirmation(onDismiss = { confirmLogout = false }, onLogout = onLogout)
 }

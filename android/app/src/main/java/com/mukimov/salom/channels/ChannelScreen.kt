@@ -9,7 +9,6 @@ import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.DirectoryException
 import com.mukimov.salom.data.MediaFiles
 import com.mukimov.salom.ui.components.OutlineGlyph
-import com.mukimov.salom.ui.components.OutlineIcon
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -35,8 +34,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -50,7 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,32 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private val categories = linkedMapOf("" to "Все", "news" to "Новости", "music" to "Музыка",
-    "movies" to "Кино", "games" to "Игры", "other" to "Другое")
-private val categoryIcons = linkedMapOf(
-    "" to OutlineIcon.ALL, "movies" to OutlineIcon.FILM, "music" to OutlineIcon.MUSIC,
-    "games" to OutlineIcon.GAMES, "news" to OutlineIcon.NEWS, "other" to OutlineIcon.MORE
-)
-
 private val postFilters = linkedMapOf("all" to "Публикации", "media" to "Медиа", "files" to "Файлы", "links" to "Ссылки")
-
-private fun categoryBrush(category: String): Brush {
-    val from = when (category) {
-        "news" -> 0xFF555555
-        "music" -> 0xFF656565
-        "movies" -> 0xFF707070
-        "games" -> 0xFF5B5B5B
-        else -> 0xFF606060
-    }
-    val to = when (category) {
-        "news" -> 0xFF292929
-        "music" -> 0xFF282828
-        "movies" -> 0xFF343434
-        "games" -> 0xFF2B2B2B
-        else -> 0xFF303030
-    }
-    return Brush.verticalGradient(listOf(Color(from), Color(to)))
-}
 
 private suspend fun DirectoryClient.channel(path: String, method: String = "GET", body: JSONObject? = null) =
     withContext(Dispatchers.IO) { request(path, body, method) }
@@ -265,8 +236,8 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                         val isOwner = data.optString("owner_id") == directory.ownId
                         Column(Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp), clip = false)
                             .clip(RoundedCornerShape(28.dp)).background(surface)) {
-                            Box(Modifier.fillMaxWidth().height(110.dp).background(categoryBrush(data.optString("category"))),
-                                contentAlignment = Alignment.BottomStart) {
+                            Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.BottomStart) {
+                                CategoryCover(data.optString("category"), Modifier.matchParentSize())
                                 Box(Modifier.padding(start = 16.dp, bottom = 9.dp).size(60.dp)
                                     .background(base, CircleShape).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
                                 Text(data.getString("title").take(2).uppercase(), color = Color.White.copy(alpha = .9f), fontSize = 34.sp, fontWeight = FontWeight.Bold)
@@ -314,11 +285,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                                     .clip(RoundedCornerShape(14.dp)).clickable { postFilter = "all"; active = id; reload() }
                                     .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Box(Modifier.size(40.dp).background(categoryBrush(cat), CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        Text(data.getString("title").take(2).uppercase(), color = Color.White,
-                                            fontWeight = FontWeight.Bold)
-                                    }
+                                    CategoryBadge(cat, 44)
                                     Column(Modifier.weight(1f)) {
                                         Text(data.getString("title"), fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -491,36 +458,6 @@ private fun CategoryRow(current: String, accent: Color, includeAll: Boolean = tr
             val color = if (current == id) accent else MaterialTheme.colorScheme.onSurface
             FilterChip(current == id, { onSelect(id) }, label = { Text(label, color = color) },
                 leadingIcon = { OutlineGlyph(categoryIcons.getValue(id), color, Modifier.size(17.dp)) })
-        }
-    }
-}
-
-
-
-@Composable
-private fun ChannelCategoryRail(selected: String, accent: Color, onCreate: () -> Unit, select: (String) -> Unit) {
-    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-        items(categoryIcons.entries.toList(), key = { it.key }) { (id, icon) ->
-            Column(Modifier.width(68.dp).selectable(selected == id, role = Role.Tab, onClick = { select(id) }),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(43.dp).border(1.dp, if (selected == id) accent else Color.Transparent, CircleShape)
-                    .padding(3.dp).background(categoryBrush(id), CircleShape), contentAlignment = Alignment.Center) {
-                    OutlineGlyph(icon, Color.White)
-                }
-                Text(if (id.isEmpty()) "Все каналы" else categories.getValue(id), Modifier.padding(top = 5.dp),
-                    color = if (selected == id) accent else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-        }
-        item("create") {
-            Column(Modifier.width(68.dp).clickable(role = Role.Button, onClick = onCreate),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(43.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-                    contentAlignment = Alignment.Center) { OutlineGlyph(OutlineIcon.ADD, accent) }
-                Text("Добавить", Modifier.padding(top = 5.dp), fontSize = 11.sp)
-            }
         }
     }
 }
