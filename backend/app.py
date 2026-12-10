@@ -340,6 +340,8 @@ async def bounds(request: Request, call_next):
         effective_limit = limits.get(path, 65536)
         if path.startswith('/channels/') and '/media-posts/' in path:
             effective_limit = media.MAX_FILE
+        elif path.startswith('/channels/') and path.endswith('/image'):
+            effective_limit = 1024 * 1024
         if int(request.headers.get('content-length', '0') or 0) > effective_limit:
             response = JSONResponse({'detail': 'Слишком большой запрос'}, status_code=413)
         else:

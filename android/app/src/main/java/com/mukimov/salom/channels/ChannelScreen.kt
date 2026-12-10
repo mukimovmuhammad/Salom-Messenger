@@ -135,6 +135,44 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
             draftFile = prepared
         }
     }
+    var saving by remember { mutableStateOf<Attachment?>(null) }
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val file = saving
+        saving = null
+        if (uri != null && file != null) act {
+            withContext(Dispatchers.IO) {
+                val source = media.file(file)
+                checkNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "Не удалось сохранить файл" }
+                    .use { output -> source.inputStream().use { it.copyTo(output) } }
+            }
+            android.widget.Toast.makeText(context, "Файл сохранён", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    var imageKind by rememberSaveable { mutableStateOf("avatar") }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val id = active
+        if (uri != null && id != null) act {
+            channel = directory.uploadChannelImage(id, imageKind, channelJpeg(context, uri, imageKind == "banner"))
+        }
+    }
+    fun share(text: String) {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "Поделиться"))
+    }
+    fun setReaction(id: String, emoji: String?) = act {
+        val updated = directory.channel("channel-posts/$id/reaction", "PUT",
+            JSONObject().put("emoji", emoji ?: JSONObject.NULL))
+        val newCounts = updated.optJSONObject("reaction_counts")
+        if (newCounts == null) reload()
+        else rows = rows.map { item ->
+            if (item.getString("id") != id) item else JSONObject(item.toString())
+                .put("my_reaction", updated.opt("emoji"))
+                .put("reactions", updated.getInt("reactions"))
+                .put("reaction_counts", newCounts)
+        }
+    }
     if (viewing != null) {
         AttachmentViewer(viewing!!, media) { viewing = null }
         return
@@ -193,7 +231,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
             }
             if (active == null && !creating) IconButton(onClick = { creating = true },
                 modifier = Modifier.semantics { contentDescription = "Создать канал" }) {
-                Text("+", color = accent, fontSize = 28.sp)
+                ChannelIcon("plus", accent, Modifier.size(24.dp))
             }
         }
         if (creating) {
@@ -231,41 +269,21 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                 val current = channel.takeIf { active != null && discussion == null }
                 current?.let { data ->
                     item("header") {
+                        val channelId = data.getString("id")
+                        val title = data.getString("title")
+                        val description = data.optString("description").takeUnless { it == "null" }.orEmpty()
                         val subscribed = data.optInt("subscribed") == 1
                         val notifyOn = data.optInt("notify_enabled") == 1
-                        val isOwner = data.optString("owner_id") == directory.ownId
-                        Column(Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp), clip = false)
-                            .clip(RoundedCornerShape(28.dp)).background(surface)) {
-                            Box(Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.BottomStart) {
-                                CategoryCover(data.optString("category"), Modifier.matchParentSize())
-                                Box(Modifier.padding(start = 16.dp, bottom = 9.dp).size(60.dp)
-                                    .background(base, CircleShape).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
-                                Text(data.getString("title").take(2).uppercase(), color = Color.White.copy(alpha = .9f), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Column(Modifier.padding(18.dp)) {
-                                Text(data.getString("title"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                                Text("Подписчики · ${data.getInt("subscribers")}", color = accent, modifier = Modifier.padding(top = 4.dp))
-                                data.optString("description").takeIf(String::isNotBlank)?.let { Text(it, Modifier.padding(top = 8.dp), fontSize = 14.sp) }
-                                Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    if (isOwner) {
-                                        Button(onClick = { writing = true }, modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(16.dp)) { Text("Новая публикация") }
-                                    } else {
-                                        Button(enabled = !busy, onClick = { act {
-                                            channel = directory.channel("channels/${data.getString("id")}/subscription?enabled=${!subscribed}", "PUT", JSONObject())
-                                        } }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
-                                            Text(if (subscribed) "Отписаться" else "Подписаться")
-                                        }
-                                        OutlinedButton(onClick = { act {
-                                            channel = directory.channel("channels/${data.getString("id")}/notify?enabled=${!notifyOn}", "PUT", JSONObject())
-                                        } }, enabled = !busy, shape = RoundedCornerShape(16.dp)) {
-                                            Text(if (notifyOn) "🔔 Вкл." else "🔕 Выкл.", fontSize = 13.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        ChannelHeader(title, description, data.optInt("subscribers"),
+                            data.optString("avatar_url"), data.optString("banner_url"),
+                            isOwner = data.optString("owner_id") == directory.ownId, subscribed = subscribed,
+                            notifyOn = notifyOn, busy = busy,
+                            onSubscribe = { act { channel = directory.channel("channels/$channelId/subscription?enabled=${!subscribed}", "PUT", JSONObject()) } },
+                            onNotify = { act { channel = directory.channel("channels/$channelId/notify?enabled=${!notifyOn}", "PUT", JSONObject()) } },
+                            onWrite = { writing = true },
+                            onShare = { share("Канал «$title» в SALOM" + description.takeIf(String::isNotBlank)?.let { "\n\n$it" }.orEmpty()) },
+                            onAvatar = { imageKind = "avatar"; pickImage.launch("image/*") },
+                            onBanner = { imageKind = "banner"; pickImage.launch("image/*") })
                     }
                     item("filters") {
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -285,7 +303,8 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                                     .clip(RoundedCornerShape(14.dp)).clickable { postFilter = "all"; active = id; reload() }
                                     .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    CategoryBadge(cat, 44)
+                                    val photo = data.optString("avatar_url").takeUnless { it == "null" }.orEmpty()
+                                    if (photo.isNotBlank()) ChannelAvatar(photo, data.getString("title"), 44) else CategoryBadge(cat, 44)
                                     Column(Modifier.weight(1f)) {
                                         Text(data.getString("title"), fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -299,42 +318,27 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                                 HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                             }
                         }
-                        else -> Column(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(20.dp), clip = false)
-                            .clip(RoundedCornerShape(20.dp)).background(surface).padding(14.dp)) {
-                            if (discussion != null) Text(data.getString("author"), color = accent, fontWeight = FontWeight.SemiBold)
-                            data.getString("body").takeIf(String::isNotBlank)?.let { Text(linkedMessage(it)) }
-                            if (discussion == null && !data.isNull("file_name")) {
-                                val file = Attachment(id, data.getString("file_name"), data.getString("file_mime"),
-                                    data.getLong("file_size"), kind = "channel")
-                                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                    AttachmentBubble(file, media, MaterialTheme.colorScheme.onSurface, maxWidth,
-                                        onLongPress = null, onPreview = { viewing = it }, photoMeta = null)
-                                }
-                            }
-                            if (discussion == null) Row(verticalAlignment = Alignment.CenterVertically) {
-                                val counts = data.optJSONObject("reaction_counts")
-                                val top = counts?.let { tally ->
-                                    tally.keys().asSequence().sortedByDescending { tally.optInt(it) }
-                                        .filter { tally.optInt(it) > 0 }.toList()
-                                } ?: emptyList()
-                                val summary = top.take(5).joinToString(" ") { "$it ${counts?.optInt(it) ?: 0}" }
-                                val selectedEmoji = data.optString("my_reaction").let { if (it == "null") "" else it }
-                                var reacting by remember { mutableStateOf(false) }
-                                val bump by animateFloatAsState(if (reacting) 1.12f else 1f,
-                                    animationSpec = spring(dampingRatio = .45f), label = "reactionBump")
-                                TextButton(enabled = !busy, onClick = {
-                                    reacting = true
-                                    scope.launch { delay(180); reacting = false }
-                                    reactionPost = data
-                                }, modifier = Modifier.scale(bump)) {
-                                    AnimatedContent(targetState = if (summary.isNotBlank()) summary
-                                        else if (data.optInt("reactions") > 0) "${selectedEmoji.ifEmpty { "❤️" }} ${data.optInt("reactions")}" else "Реакция",
-                                        transitionSpec = { (fadeIn(tween(150)) + scaleIn(tween(190), initialScale = .82f)) togetherWith fadeOut(tween(90)) },
-                                        label = "reactionCount") { Text(it, color = accent) }
-                                }
-                                TextButton(onClick = { discussion = id; reload() }) { Text("Комментарии · ${data.getInt("comments")}", color = accent) }
-                                Text("👁 ${data.optInt("views")}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
-                            }
+                        discussion != null -> ChannelCommentRow(data.getString("author"), data.getString("body"),
+                            data.optDouble("created"))
+                        else -> {
+                            val file = if (data.isNull("file_name")) null else Attachment(id, data.getString("file_name"),
+                                data.getString("file_mime"), data.getLong("file_size"), kind = "channel")
+                            val mine = data.optString("my_reaction").takeUnless { it.isBlank() || it == "null" }
+                            val body = data.getString("body")
+                            ChannelPostCard(body, data.optDouble("created"), liked = mine != null,
+                                likes = data.optInt("reactions"), comments = data.optInt("comments"), views = data.optInt("views"),
+                                attachment = file?.let { attached -> {
+                                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                        AttachmentBubble(attached, media, MaterialTheme.colorScheme.onSurface, maxWidth,
+                                            onLongPress = null, onPreview = { viewing = it }, photoMeta = null)
+                                    }
+                                } },
+                                onLike = { if (!busy) setReaction(id, if (mine != null) null else "❤️") },
+                                onReactions = { if (!busy) reactionPost = data },
+                                onComments = { discussion = id; reload() },
+                                onShare = { share(listOfNotNull(body.takeIf(String::isNotBlank),
+                                    "— канал «${channel?.optString("title").orEmpty()}» в SALOM").joinToString("\n\n")) },
+                                onDownload = file?.let { attached -> { saving = attached; saveFile.launch(attached.name) } })
                         }
                     }
                 }
@@ -376,18 +380,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
         }
         fun pick(emoji: String) {
             reactionPost = null
-            act {
-                val updated = directory.channel("channel-posts/$id/reaction", "PUT",
-                    JSONObject().put("emoji", if (emoji == current) JSONObject.NULL else emoji))
-                val newCounts = updated.optJSONObject("reaction_counts")
-                if (newCounts == null) reload()
-                else rows = rows.map { item ->
-                    if (item.getString("id") != id) item else JSONObject(item.toString())
-                        .put("my_reaction", updated.opt("emoji"))
-                        .put("reactions", updated.getInt("reactions"))
-                        .put("reaction_counts", newCounts)
-                }
-            }
+            setReaction(id, if (emoji == current) null else emoji)
         }
         AlertDialog(onDismissRequest = { reactionPost = null }, title = { Text("Реакции") },
             text = {

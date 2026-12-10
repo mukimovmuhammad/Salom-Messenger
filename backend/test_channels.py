@@ -70,3 +70,21 @@ class ChannelTests(TestCase):
             self.assertEqual(len(client.get(channel + "/posts?kind=media", headers=reader).json()["posts"]), 1)
             self.assertEqual(client.get(channel + "/posts?kind=files", headers=reader).json()["posts"], [])
             self.assertEqual(client.get(channel + "/posts?kind=links", headers=reader).json()["posts"], [])
+            # Фото и баннер канала: только владелец, только JPEG, адрес меняется с картинкой.
+            jpeg = b"\xff\xd8\xff\xe0" + b"salom" * 10 + b"\xff\xd9"
+            self.assertEqual(client.get(channel, headers=reader).json()["avatar_url"], "")
+            self.assertEqual(client.put(channel + "/image?kind=avatar", headers=reader, content=jpeg).status_code, 403)
+            self.assertEqual(client.put(channel + "/image?kind=banner", headers=owner, content=png).status_code, 400)
+            self.assertEqual(client.put(channel + "/image?kind=logo", headers=owner, content=jpeg).status_code, 422)
+            self.assertEqual(client.put(channel + "/image?kind=banner", headers=owner,
+                                        content=b"\xff\xd8\xff" + b"0" * (1024 * 1024)).status_code, 413)
+            for kind in ("avatar", "banner"):
+                saved = client.put(channel + "/image?kind=" + kind, headers=owner, content=jpeg)
+                self.assertEqual(saved.status_code, 200, saved.text)
+                url = saved.json()[kind + "_url"]
+                self.assertTrue(url.startswith("https://mukimov.site/salom/api/channel-images/"))
+                image = client.get(url.removeprefix("https://mukimov.site/salom/api"))
+                self.assertEqual((image.status_code, image.content), (200, jpeg))
+            listed = client.get("/channels?q=новости", headers=reader).json()["channels"][0]
+            self.assertTrue(listed["avatar_url"] and listed["banner_url"])
+            self.assertEqual(client.get("/channel-images/" + made.json()["id"] + "/avatar/" + "0" * 64 + ".jpg").status_code, 404)

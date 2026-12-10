@@ -173,6 +173,24 @@ internal class DirectoryClient(context: Context) {
         } finally { connection.disconnect() }
     }
 
+    /** Фото (kind = avatar) или баннер (kind = banner) канала; возвращает обновлённый канал. */
+    suspend fun uploadChannelImage(channel: String, kind: String, jpeg: ByteArray): JSONObject = withContext(Dispatchers.IO) {
+        val connection = URL("https://mukimov.site/salom/api/channels/$channel/image?kind=$kind").openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 7000
+            connection.readTimeout = 20000
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "PUT"
+            connection.doOutput = true
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("Content-Type", "image/jpeg")
+            connection.setFixedLengthStreamingMode(jpeg.size)
+            connection.outputStream.use { it.write(jpeg) }
+            if (connection.responseCode != 200) throw DirectoryException("Не удалось загрузить картинку канала", connection.responseCode)
+            connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+        } finally { connection.disconnect() }
+    }
+
     suspend fun syncLocal() = withContext(Dispatchers.IO) {
         mutex.withLock {
             val name = local.getString("name", "").orEmpty().trim()

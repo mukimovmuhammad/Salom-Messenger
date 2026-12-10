@@ -270,6 +270,25 @@ internal fun SampleShareProfile() {
     }
 }
 
+/** Канал: шапка с баннером и фото, публикации с лайком, комментариями, «поделиться» и «скачать». */
+@Composable
+internal fun SampleChannel() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        com.mukimov.salom.channels.ChannelHeader("Новости SALOM",
+            "Обновления приложения, советы и ответы на частые вопросы.", 1284, "", "",
+            isOwner = false, subscribed = true, notifyOn = true, busy = false,
+            onSubscribe = {}, onNotify = {}, onWrite = {}, onShare = {}, onAvatar = {}, onBanner = {})
+        com.mukimov.salom.channels.ChannelPostCard("Вышла версия 0.20.12: новый экран «Поделиться профилем» и аккуратные каналы.",
+            1_765_370_000.0, liked = true, likes = 48, comments = 12, views = 1530,
+            attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = null)
+        com.mukimov.salom.channels.ChannelPostCard("Инструкция по переносу чатов на новый телефон — в файле.",
+            1_765_280_000.0, liked = false, likes = 7, comments = 0, views = 640,
+            attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = {})
+        com.mukimov.salom.channels.ChannelCommentRow("Алия Каримова", "Спасибо, всё работает!", 1_765_371_000.0)
+    }
+}
+
 @Composable
 internal fun SampleBottomBar() {
     Box(Modifier.background(MaterialTheme.colorScheme.background)) {

@@ -4,16 +4,22 @@ import shutil
 import threading
 import time
 
+import base64
+import re
+
 import media
 from uuid import UUID, uuid4
 
 from fastapi import Header, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
 PostFilter = Literal["all", "media", "files", "links"]
 Category = Literal["news", "music", "movies", "games", "other"]
+ImageKind = Literal["avatar", "banner"]
+IMAGE_LIMITS = {"avatar": 512 * 1024, "banner": 1024 * 1024}
+IMAGE_BASE = "https://mukimov.site/salom/api/channel-images/"
 REACTIONS = (
     "👍", "❤️", "🔥", "😂", "😍", "👏", "🎉", "😮", "😢", "🤔",
     "🙌", "💯", "🤩", "😎", "🥰", "🤣", "😁", "😊", "🙂", "😉",
@@ -76,6 +82,11 @@ CREATE TABLE IF NOT EXISTS channel_post_views (
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     PRIMARY KEY(post_id, profile_id)
 );
+CREATE TABLE IF NOT EXISTS channel_images (
+    channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, revision TEXT NOT NULL, jpeg_base64 TEXT NOT NULL,
+    PRIMARY KEY(channel_id, kind)
+);
 CREATE TABLE IF NOT EXISTS channel_notify_prefs (
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
     profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -109,14 +120,23 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         (SELECT COUNT(*) FROM channel_subscriptions WHERE channel_id=c.id) AS subscribers,
         CASE WHEN EXISTS(SELECT 1 FROM channel_subscriptions WHERE channel_id=c.id AND profile_id=?)
              THEN 1 ELSE 0 END AS subscribed,
-        COALESCE((SELECT enabled FROM channel_notify_prefs WHERE channel_id=c.id AND profile_id=?), 1) AS notify_enabled
+        COALESCE((SELECT enabled FROM channel_notify_prefs WHERE channel_id=c.id AND profile_id=?), 1) AS notify_enabled,
+        (SELECT revision FROM channel_images WHERE channel_id=c.id AND kind='avatar') AS avatar_revision,
+        (SELECT revision FROM channel_images WHERE channel_id=c.id AND kind='banner') AS banner_revision
         FROM channels c JOIN profiles owner ON owner.id=c.owner_id AND owner.is_active=1"""
+
+    def public(row):
+        data = dict(row)
+        for kind in ("avatar", "banner"):
+            revision = data.pop(kind + "_revision", None)
+            data[kind + "_url"] = f"{IMAGE_BASE}{data['id']}/{kind}/{revision}.jpg" if revision else ""
+        return data
 
     def get_info(db, actor, channel_id):
         row = db.execute(info + " WHERE c.id=?", (actor, actor, channel_id)).fetchone()
         if row is None:
             raise HTTPException(404, "Канал недоступен")
-        return dict(row)
+        return public(row)
 
     def check_post(db, post_id):
         row = db.execute("""SELECT p.id FROM channel_posts p JOIN channels c ON c.id=p.channel_id
@@ -136,7 +156,7 @@ def install_routes(app, connect, current_profile, throttle, push=None):
                 AND c.title_key LIKE ? ESCAPE '!'
                 ORDER BY subscribers DESC,c.created DESC,c.id DESC LIMIT 31 OFFSET ?""",
                 (actor, actor, int(mine), actor, category or "", category or "", f"%{query}%", offset)).fetchall()
-        return {"channels": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
+        return {"channels": [public(row) for row in rows[:30]], "has_more": len(rows) > 30}
 
     @app.post("/channels", status_code=201)
     def create_channel(body: ChannelCreate, authorization: str | None = Header(default=None)):
@@ -153,6 +173,42 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         actor = current_profile(authorization)["id"]
         with connect() as db:
             return get_info(db, actor, str(channel_id))
+
+    @app.put("/channels/{channel_id}/image")
+    async def put_image(channel_id: UUID, request: Request, kind: ImageKind,
+                        authorization: str | None = Header(default=None)):
+        """Фото или баннер канала: только JPEG, только владелец."""
+        actor = current_profile(authorization)["id"]
+        throttle("channel-image:" + actor, limit=12)
+        with connect() as db:
+            if get_info(db, actor, str(channel_id))["owner_id"] != actor:
+                raise HTTPException(403, "Менять оформление может владелец канала")
+        data = bytearray()
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > IMAGE_LIMITS[kind]:
+                raise HTTPException(413, "Картинка слишком большая")
+            data.extend(chunk)
+        if len(data) < 12 or not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
+            raise HTTPException(400, "Выбери фотографию JPEG")
+        revision = hashlib.sha256(data).hexdigest()
+        with connect() as db:
+            db.execute("""INSERT INTO channel_images(channel_id,kind,revision,jpeg_base64) VALUES(?,?,?,?)
+                ON CONFLICT(channel_id,kind) DO UPDATE SET revision=excluded.revision,jpeg_base64=excluded.jpeg_base64""",
+                (str(channel_id), kind, revision, base64.b64encode(data).decode("ascii")))
+            return get_info(db, actor, str(channel_id))
+
+    @app.get("/channel-images/{channel_id}/{kind}/{revision}.jpg")
+    def get_image(channel_id: UUID, kind: ImageKind, revision: str):
+        if not re.fullmatch("[0-9a-f]{64}", revision):
+            raise HTTPException(404, "Картинка недоступна")
+        with connect() as db:
+            row = db.execute("""SELECT i.jpeg_base64 FROM channel_images i JOIN channels c ON c.id=i.channel_id
+                JOIN profiles owner ON owner.id=c.owner_id AND owner.is_active=1
+                WHERE i.channel_id=? AND i.kind=? AND i.revision=?""", (str(channel_id), kind, revision)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Картинка недоступна")
+        return Response(base64.b64decode(row["jpeg_base64"]), media_type="image/jpeg",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400, immutable"})
 
     @app.put("/channels/{channel_id}/subscription")
     def subscribe(channel_id: UUID, enabled: bool, authorization: str | None = Header(default=None)):

@@ -70,7 +70,8 @@ internal class SalomPhotos(private val context: Context) {
         if (uri.scheme != "https" || uri.userInfo != null || uri.port !in listOf(-1, 443)) return false
         return when (uri.host) {
             "lh3.googleusercontent.com", "googleusercontent.com" -> true
-            "mukimov.site" -> uri.rawPath.matches(Regex("/salom/api/avatars/[a-f0-9-]{36}/[a-f0-9]{64}\\.jpg"))
+            "mukimov.site" -> uri.rawPath.matches(Regex("/salom/api/avatars/[a-f0-9-]{36}/[a-f0-9]{64}\\.jpg")) ||
+                uri.rawPath.matches(Regex("/salom/api/channel-images/[a-f0-9-]{36}/(avatar|banner)/[a-f0-9]{64}\\.jpg"))
             else -> false
         }
     }
