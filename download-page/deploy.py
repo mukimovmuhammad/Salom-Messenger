@@ -46,6 +46,7 @@ for abi, expected in release_input.get('androidVariants', {}).items():
 assert (incoming / 'index.html').is_file()
 page_contents = (incoming / 'index.html').read_text(encoding='utf-8')
 page_script = re.search(r'\bsrc="/(site-\d+\.js)"', page_contents)
+page_style = re.search(r'\bhref="/(site-\d+\.css)"', page_contents)
 release_date = release_input.get('releaseDate')
 if release_date is not None:
     assert datetime.date.fromisoformat(release_date).isoformat() == release_date
@@ -126,18 +127,20 @@ if not site_only:
         if file.is_file(): file.chmod(0o644)
 try:
     subprocess.run(['nginx', '-t'], check=True)
-    if page_script:
-        asset = page.with_name(page_script[1])
-        source = incoming / page_script[1]
+    for match in (page_script, page_style):
+        if not match:
+            continue
+        asset = page.with_name(match[1])
+        source = incoming / match[1]
         if source.is_file():
             if asset.exists():
                 assert asset.read_bytes() == source.read_bytes(), 'Published versioned website asset is immutable'
             else:
-                pending_asset = asset.with_suffix('.js.pending')
+                pending_asset = asset.with_name(asset.name + '.pending')
                 shutil.copy2(source, pending_asset)
                 pending_asset.chmod(0o644)
                 pending_asset.replace(asset)
-        assert asset.is_file(), 'Landing page JavaScript is missing'
+        assert asset.is_file(), 'Landing page asset is missing: ' + match[1]
     metadata_path = target / (f'site-release-{version}.json' if site_only else 'version.json')
     metadata_text = json.dumps(metadata, ensure_ascii=False, indent=2) + '\n'
     if site_only and metadata_path.exists():
