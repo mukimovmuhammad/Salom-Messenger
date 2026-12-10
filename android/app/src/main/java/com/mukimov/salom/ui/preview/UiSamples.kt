@@ -260,14 +260,13 @@ internal fun SamplePeerProfile() {
     }
 }
 
-/** «Поделиться профилем»: карточка 9:16 с QR, цвет «Синий» и эмодзи 💙. */
+/** «Поделиться профилем»: спокойная карточка с QR и три действия. */
 @Composable
 internal fun SampleShareProfile() {
-    val style = com.mukimov.salom.profile.ProfileQrStyle.BLUE
-    val card = androidx.compose.runtime.remember { com.mukimov.salom.profile.ProfileShareCard.render(
-        "https://mukimov.site/aliya", "Алия Каримова", "aliya", style, "💙") }
-    Box(Modifier.fillMaxWidth().height(780.dp)) {
-        com.mukimov.salom.profile.ShareProfileContent(card, false, style, "💙", {}, {}, {}, {}, {}, {})
+    val url = "https://mukimov.site/aliya"
+    val qr = androidx.compose.runtime.remember { com.mukimov.salom.profile.ProfileQr.bitmap(url) }
+    Box(Modifier.fillMaxWidth().height(760.dp)) {
+        com.mukimov.salom.profile.ShareProfileContent("Алия Каримова", "aliya", url, qr, {}, {}, {}, {})
     }
 }
 

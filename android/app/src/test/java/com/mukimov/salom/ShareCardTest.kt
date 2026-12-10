@@ -6,7 +6,6 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
-import com.mukimov.salom.profile.ProfileQrStyle
 import com.mukimov.salom.profile.ProfileShareCard
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,17 +17,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShareCardTest {
-    /** QR на готовой картинке 9:16 читается в каждом цвете. */
-    @Test fun everyCardColourDecodesToTheLink() {
+    /** QR на сохраняемой картинке 9:16 читается камерой. */
+    @Test fun savedCardDecodesToTheLink() {
         val url = "https://mukimov.site/mukimovmuhammad"
-        ProfileQrStyle.entries.forEach { style ->
-            val card = ProfileShareCard.render(url, "Алия Каримова", "aliya", style, "💙")
-            assertEquals(1080, card.width); assertEquals(1920, card.height)
-            // Вырезаем белую карточку с QR, как это сделала бы камера, наведённая на неё.
-            val crop = android.graphics.Bitmap.createBitmap(card, 180, 520, 720, 720)
-            val pixels = IntArray(720 * 720).also { crop.getPixels(it, 0, 720, 0, 0, 720, 720) }
-            val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(720, 720, pixels)))
-            assertEquals(style.name, url, QRCodeReader().decode(image).text)
-        }
+        val card = ProfileShareCard.render(url, "Алия Каримова", "aliya")
+        assertEquals(1080, card.width); assertEquals(1920, card.height)
+        // Вырезаем область QR с белыми полями, как её увидела бы камера.
+        val crop = android.graphics.Bitmap.createBitmap(card, 200, 620, 680, 680)
+        val pixels = IntArray(680 * 680).also { crop.getPixels(it, 0, 680, 0, 0, 680, 680) }
+        val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(680, 680, pixels)))
+        assertEquals(url, QRCodeReader().decode(image).text)
     }
 }

@@ -47,6 +47,7 @@ class UiScreenshotTest {
     @Test fun peerProfileLight() = shot("peer-profile", false) { SamplePeerProfile() }
     @Test fun peerProfileDark() = shot("peer-profile", true) { SamplePeerProfile() }
     @Test fun shareProfileLight() = shot("share-profile", false) { SampleShareProfile() }
+    @Test fun shareProfileDark() = shot("share-profile", true) { SampleShareProfile() }
     @Test fun conversationLight() = shot("conversation", false) { SampleConversation() }
     @Test fun conversationDark() = shot("conversation", true) { SampleConversation() }
     @Test fun conversationChromeLight() = shot("conversation-chrome", false) { SampleConversationChrome() }
