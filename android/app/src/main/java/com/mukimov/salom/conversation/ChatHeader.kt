@@ -1,5 +1,6 @@
 package com.mukimov.salom.conversation
 
+import com.mukimov.salom.ui.components.ConnectingLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,7 @@ import com.mukimov.salom.ui.theme.SalomTheme
 /** Шапка переписки: назад, аватар и статус, звонки, меню диалога. */
 @Composable
 internal fun ChatHeader(
-    person: Person, saved: Boolean, busy: Boolean, peerOnline: Boolean,
+    person: Person, saved: Boolean, busy: Boolean, peerOnline: Boolean, connecting: Boolean = false,
     onBack: () -> Unit, onOpenProfile: () -> Unit, onCall: (video: Boolean) -> Unit,
     onWallpapers: () -> Unit, onClear: () -> Unit,
 ) {
@@ -58,7 +59,8 @@ internal fun ChatHeader(
                     peerOnline -> "в сети"
                     else -> "не в сети"
                 }
-                Text(status, color = if (!saved && peerOnline) colors.primary else colors.onSurfaceVariant,
+                if (connecting) ConnectingLabel()
+                else Text(status, color = if (!saved && peerOnline) colors.primary else colors.onSurfaceVariant,
                     style = SalomTheme.type.label.copy(fontWeight = FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

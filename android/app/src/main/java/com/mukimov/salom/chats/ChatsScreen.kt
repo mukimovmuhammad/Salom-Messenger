@@ -1,5 +1,6 @@
 package com.mukimov.salom.chats
 
+import com.mukimov.salom.ui.components.rememberConnecting
 import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.AvatarDefault
 import com.mukimov.salom.Person
@@ -98,7 +99,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
             return@Box
         }
         Column {
-            Header("Чаты") {
+            Header("Чаты", connecting = rememberConnecting()) {
                 val name = store.text("name", "С").ifBlank { "С" }
                 Box(Modifier.size(48.dp).clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile),

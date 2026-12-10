@@ -112,7 +112,7 @@ internal fun SampleConversationChrome() {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         ChatHeader(samplePeople[0], saved = false, busy = false, peerOnline = true,
             onBack = {}, onOpenProfile = {}, onCall = {}, onWallpapers = {}, onClear = {})
-        ErrorBanner("Нет соединения с сервером", "Повторить") {}
+        ErrorBanner("Файл слишком большой для отправки", "Повторить") {}
         UploadBanner(.42f) {}
         MissedCallsBanner(visible = true, count = 2, background = bubble) {}
         Box(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) { TypingBubble(bubble) }
@@ -228,6 +228,17 @@ internal fun SampleChannelCatalog() {
                 Text(title, style = SalomTheme.type.subtitle)
             }
         }
+    }
+}
+
+/** «Соединение…»: над списком чатов и в шапке переписки вместо красного текста. */
+@Composable
+internal fun SampleConnecting() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(bottom = 12.dp)) {
+        Header("Чаты", connecting = true)
+        Spacer(Modifier.height(12.dp))
+        ChatHeader(samplePeople[0], saved = false, busy = false, peerOnline = true, connecting = true,
+            onBack = {}, onOpenProfile = {}, onCall = {}, onWallpapers = {}, onClear = {})
     }
 }
 

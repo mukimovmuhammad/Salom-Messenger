@@ -2,6 +2,7 @@ package com.mukimov.salom
 
 import com.mukimov.salom.ui.preview.SampleChannelCatalog
 import com.mukimov.salom.ui.preview.SampleComposer
+import com.mukimov.salom.ui.preview.SampleConnecting
 import com.mukimov.salom.ui.preview.SampleEditProfile
 import com.mukimov.salom.ui.preview.SampleProfile
 import com.mukimov.salom.ui.preview.SampleProfileThemePicker
@@ -52,6 +53,8 @@ class UiScreenshotTest {
     @Test fun editProfileDark() = shot("edit-profile", true) { SampleEditProfile() }
     @Test fun settingsLight() = shot("settings", false) { SampleSettingsMenu() }
     @Test fun settingsDark() = shot("settings", true) { SampleSettingsMenu() }
+    @Test fun connectingLight() = shot("connecting", false) { SampleConnecting() }
+    @Test fun connectingDark() = shot("connecting", true) { SampleConnecting() }
     @Test fun channelCatalogLight() = shot("channel-catalog", false) { SampleChannelCatalog() }
     @Test fun channelCatalogDark() = shot("channel-catalog", true) { SampleChannelCatalog() }
 }

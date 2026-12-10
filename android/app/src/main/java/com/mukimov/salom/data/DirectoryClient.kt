@@ -31,7 +31,7 @@ import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-internal class DirectoryException(message: String, val status: Int = 0) : Exception(message)
+internal class DirectoryException(message: String, val status: Int = 0, val network: Boolean = false) : Exception(message)
 internal data class ConversationPreview(val account: SalomAccount, val lastText: String, val unreadCount: Int = 0, val lastMessageAt: Long = 0)
 internal data class MessageEvent(val id: Long, val messageId: Long, val kind: String, val message: Message? = null)
 internal data class MessageBatch(val messages: List<Message>, val receipts: Map<Long, String>, val events: List<MessageEvent>, val hasMore: Boolean, val clearedThrough: Long)
@@ -126,9 +126,16 @@ internal class DirectoryClient(context: Context) {
                 val detail = result.opt("detail")
                 throw DirectoryException(if (detail is String && detail.isNotBlank()) detail else "Сервер временно недоступен ($code)", code)
             }
+            Connection.reportSuccess()
             return result
-        } catch (exception: DirectoryException) { throw exception }
-        catch (exception: Exception) { throw DirectoryException("Не удалось связаться с сервером. Проверь интернет и попробуй снова") }
+        } catch (exception: DirectoryException) {
+            if (exception.status >= 500) Connection.reportUnreachable() else Connection.reportSuccess()
+            throw exception
+        }
+        catch (exception: Exception) {
+            Connection.reportUnreachable()
+            throw DirectoryException("Не удалось связаться с сервером. Проверь интернет и попробуй снова", network = true)
+        }
         finally { connection.disconnect() }
     }
 

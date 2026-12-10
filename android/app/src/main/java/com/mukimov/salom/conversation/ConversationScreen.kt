@@ -1,5 +1,7 @@
 package com.mukimov.salom.conversation
 
+import com.mukimov.salom.ui.components.rememberConnecting
+import com.mukimov.salom.data.isConnection
 import com.mukimov.salom.IncomingCallIntent
 import com.mukimov.salom.Ink
 import com.mukimov.salom.LiveLocationService
@@ -150,6 +152,8 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     var locationDuration by remember { mutableStateOf("60") }
     var requestedLocationAction by remember { mutableStateOf("") }
     var connectionError by remember { mutableStateOf<String?>(null) }
+    // Синхронизация чата не удалась из-за сети — показываем «Соединение…», а не красный текст.
+    var syncOffline by remember { mutableStateOf(false) }
     var peerOnline by remember(person.id) { mutableStateOf(false) }
     var peerTyping by remember(person.id) { mutableStateOf(false) }
     var typingDeadline by remember(person.id) { mutableLongStateOf(0L) }
@@ -511,7 +515,8 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                 sendError = failure.message
                 return true
             }
-            sendError = (failure as? DirectoryException)?.message ?: "Сообщение сохранено и отправится, когда связь восстановится"
+            // Нет связи: сообщение уже в очереди и уйдёт само; красный текст не показываем.
+            sendError = (failure as? DirectoryException)?.takeUnless { it.isConnection }?.message
             return false
         } finally {
             sending = false
@@ -827,12 +832,16 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
                             removed.forEach { outgoing -> outgoing.attachment()?.let { runCatching { media.removeLocal(it) } } }
                         } while (batch.hasMore)
                         connectionError = null
+                        syncOffline = false
                         synchronized = true
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (failure: DirectoryException) { connectionError = failure.message }
+                    catch (failure: DirectoryException) {
+                        if (failure.isConnection) { syncOffline = true; connectionError = null }
+                        else connectionError = failure.message
+                    }
                     catch (failure: Exception) {
                         android.util.Log.w("SalomMessage", "Chat sync failed", failure)
-                        connectionError = "Не удалось обновить историю. Повторяем…"
+                        syncOffline = true; connectionError = null
                     }
                     finally { loading = false }
                     if (synchronized && realtimeConnected) syncRequests.receive()
@@ -1047,7 +1056,7 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
     androidx.activity.compose.BackHandler(call != null && minimizedCall) { minimizedCall = false }
     Box(Modifier.fillMaxSize().salomWallpaper(wallpaperId, dark)) {
     Column(Modifier.fillMaxSize()) {
-        ChatHeader(person, saved, busy, peerOnline,
+        ChatHeader(person, saved, busy, peerOnline, connecting = rememberConnecting(syncOffline),
             onBack = { if (recording || startingVoice || videoCapture != null) cancelRecording() else onBack() },
             onOpenProfile = { showPeerProfile = true },
             onCall = { video -> startOutgoingCall(video) },

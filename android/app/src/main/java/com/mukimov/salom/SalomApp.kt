@@ -1,5 +1,7 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.data.isConnection
+import com.mukimov.salom.data.Connection
 import com.mukimov.salom.auth.AuthClient
 import com.mukimov.salom.auth.AuthScreen
 import com.mukimov.salom.calls.CallSessionManager
@@ -61,6 +63,7 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
     var dark by remember { mutableStateOf(store.text("dark", "yes") == "yes") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (tab == 5) tab = 0 }
+    LaunchedEffect(Unit) { Connection.start(context) }
     var myChannels by rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
     var settingsReturnTab by rememberSaveable { mutableIntStateOf(0) }
@@ -125,7 +128,8 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
         if (signedIn) {
             try { directory.syncLocal(); directoryError = null }
             catch (exception: DirectoryException) {
-                directoryError = exception.message
+                // Ошибки связи показывает «Соединение…», красный текст — только для настоящих ошибок.
+                directoryError = exception.message.takeUnless { exception.isConnection }
                 if (exception.status == 401 && store.text("account_verified") == "yes") { signedIn = false; activeChat = null }
             }
         }
