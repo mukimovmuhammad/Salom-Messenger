@@ -1,7 +1,5 @@
 package com.mukimov.salom.profile
 
-import com.mukimov.salom.conversation.PreviewScreen
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -11,129 +9,161 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.mukimov.salom.conversation.ChatGlyph
+import com.mukimov.salom.ui.theme.SalomSpace
+import com.mukimov.salom.ui.theme.SalomTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal enum class ProfileQrStyle(val title: String, val ink: Int, val paper: Int) {
-    HONEY("Мёд", 0xFF332500.toInt(), 0xFFFFF1BA.toInt()),
-    CLASSIC("Классика", 0xFF161616.toInt(), 0xFFFFFFFF.toInt()),
-    MINT("Мята", 0xFF103E34.toInt(), 0xFFE0FFF0.toInt()),
+/** «Поделиться профилем» на весь экран: карточка 9:16 с QR, выбор цвета и эмодзи. */
+@Composable
+internal fun ShareProfileScreen(name: String, url: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var styleName by rememberSaveable { mutableStateOf(ProfileQrStyle.BLUE.name) }
+    var emoji by rememberSaveable { mutableStateOf(profileShareEmojis.first()) }
+    val style = ProfileQrStyle.valueOf(styleName)
+    val username = ProfileLinks.username(url)
+    var card by remember { mutableStateOf<Bitmap?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(url, name, style, emoji) {
+        failed = false
+        try { card = withContext(Dispatchers.Default) { ProfileShareCard.render(url, name, username, style, emoji) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { destination ->
+        val image = card
+        if (destination != null && image != null) scope.launch {
+            val status = try {
+                withContext(Dispatchers.IO) {
+                    check(context.contentResolver.openOutputStream(destination, "wt")?.use {
+                        image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    } == true)
+                }
+                "Картинка сохранена"
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { "Не удалось сохранить картинку" }
+            Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
+        }
+    }
+    Dialog(onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        ShareProfileContent(card, failed, style, emoji, onStyle = { styleName = it.name }, onEmoji = { emoji = it },
+            onClose = onClose,
+            onShare = {
+                val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, url) }
+                context.startActivity(Intent.createChooser(share, "Поделиться профилем"))
+            },
+            onCopy = {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("Ссылка на профиль Салома", url))
+                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+            },
+            onSave = { save.launch("SALOM-${username ?: "profile"}.png") })
+    }
 }
 
-internal object ProfileQr {
-    const val EDGE = 720
-
-    fun pixels(url: String, style: ProfileQrStyle): IntArray {
-        val modules = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, EDGE, EDGE,
-            mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M, EncodeHintType.MARGIN to 4))
-        return IntArray(EDGE * EDGE) { index ->
-            if (modules.get(index % EDGE, index / EDGE)) style.ink else style.paper
+/** Содержимое экрана без загрузки и системных действий — для образцов и скриншотов. */
+@Composable
+internal fun ShareProfileContent(
+    card: Bitmap?, failed: Boolean, style: ProfileQrStyle, emoji: String,
+    onStyle: (ProfileQrStyle) -> Unit, onEmoji: (String) -> Unit, onClose: () -> Unit,
+    onShare: () -> Unit, onCopy: () -> Unit, onSave: () -> Unit,
+) {
+    val white = Color.White
+    Column(Modifier.fillMaxSize()
+        .background(Brush.linearGradient(listOf(Color(style.top), Color(style.bottom))))
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(bottom = SalomSpace.md)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.lg, vertical = SalomSpace.sm),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(white.copy(alpha = .2f))
+                .clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = "Назад" },
+                contentAlignment = Alignment.Center) { ChatGlyph("back", white) }
+            Text("Поделиться профилем", Modifier.weight(1f).padding(start = SalomSpace.md),
+                style = SalomTheme.type.subtitle, color = white)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = SalomSpace.xl, vertical = SalomSpace.sm),
+            contentAlignment = Alignment.Center) {
+            val shape = RoundedCornerShape(28.dp)
+            Box(Modifier.fillMaxHeight().aspectRatio(9f / 16f, matchHeightConstraintsFirst = true)
+                .shadow(18.dp, shape).clip(shape).background(white.copy(alpha = .12f)),
+                contentAlignment = Alignment.Center) {
+                when {
+                    card != null -> Image(card.asImageBitmap(), "Карточка профиля с QR-кодом", Modifier.fillMaxSize())
+                    failed -> Text("Не удалось создать QR-код", color = white)
+                    else -> CircularProgressIndicator(color = white)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = SalomSpace.sm), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+            ProfileQrStyle.entries.forEach { option ->
+                val selected = option == style
+                Box(Modifier.size(38.dp).clip(CircleShape)
+                    .border(if (selected) 3.dp else 1.5.dp, white.copy(alpha = if (selected) 1f else .5f), CircleShape)
+                    .padding(if (selected) 5.dp else 2.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(option.top), Color(option.bottom))))
+                    .clickable(role = Role.RadioButton, onClick = { onStyle(option) })
+                    .semantics { contentDescription = "Цвет: " + option.title; this.selected = selected })
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = SalomSpace.md, start = SalomSpace.md, end = SalomSpace.md),
+            horizontalArrangement = Arrangement.SpaceEvenly) {
+            profileShareEmojis.forEach { option ->
+                val selected = option == emoji
+                Box(Modifier.size(40.dp).clip(CircleShape).background(white.copy(alpha = if (selected) .35f else 0f))
+                    .clickable(role = Role.RadioButton, onClick = { onEmoji(option) })
+                    .semantics { contentDescription = "Эмодзи $option"; this.selected = selected },
+                    contentAlignment = Alignment.Center) { Text(option, style = SalomTheme.type.subtitle) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = SalomSpace.md, start = SalomSpace.lg, end = SalomSpace.lg),
+            horizontalArrangement = Arrangement.spacedBy(SalomSpace.sm)) {
+            GlassButton("Поделиться", Modifier.weight(1.2f), primary = true, ink = Color(style.ink), onClick = onShare)
+            GlassButton("Ссылка", Modifier.weight(1f), onClick = onCopy)
+            GlassButton("Сохранить", Modifier.weight(1f), enabled = card != null, onClick = onSave)
         }
     }
 }
 
 @Composable
-internal fun ShareProfileScreen(name: String, url: String, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var styleName by rememberSaveable { mutableStateOf(ProfileQrStyle.HONEY.name) }
-    val style = ProfileQrStyle.valueOf(styleName)
-    var image by remember(url, style) { mutableStateOf<Bitmap?>(null) }
-    var exportingStyle by rememberSaveable { mutableStateOf<String?>(null) }
-    var failed by remember(url, style) { mutableStateOf(false) }
-
-    LaunchedEffect(url, style) {
-        try {
-            image = withContext(Dispatchers.Default) {
-                Bitmap.createBitmap(ProfileQr.pixels(url, style), ProfileQr.EDGE, ProfileQr.EDGE, Bitmap.Config.ARGB_8888)
-            }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { failed = true }
-    }
-
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { destination ->
-        val exportStyle = exportingStyle?.let(ProfileQrStyle::valueOf)
-        exportingStyle = null
-        if (destination != null && exportStyle != null) scope.launch {
-            val status = try {
-                withContext(Dispatchers.IO) {
-                    val source = Bitmap.createBitmap(ProfileQr.pixels(url, exportStyle), ProfileQr.EDGE, ProfileQr.EDGE, Bitmap.Config.ARGB_8888)
-                    try {
-                        check(context.contentResolver.openOutputStream(destination, "wt")?.use {
-                            source.compress(Bitmap.CompressFormat.PNG, 100, it)
-                        } == true)
-                    } finally { source.recycle() }
-                }
-                "QR-код сохранён"
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { "Не удалось сохранить QR-код" }
-            Toast.makeText(context, status, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    PreviewScreen("Поделиться профилем", dark = false, onClose = onClose) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                        Text(url.removePrefix("https://"), Modifier.padding(top = 4.dp, bottom = 14.dp),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                        Surface(Modifier.widthIn(max = 264.dp).fillMaxWidth().aspectRatio(1f),
-                            color = Color(style.paper), shape = RoundedCornerShape(16.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                val bitmap = image
-                                if (bitmap != null) Image(bitmap.asImageBitmap(), "QR-код профиля", Modifier.fillMaxSize())
-                                else if (failed) Text("Не удалось создать QR-код", color = Color(style.ink))
-                                else CircularProgressIndicator(color = Color(style.ink))
-                            }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ProfileQrStyle.entries.forEach { option ->
-                        FilterChip(selected = style == option, onClick = { styleName = option.name }, label = { Text(option.title) })
-                    }
-                }
-                Button(onClick = {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, url)
-                    }
-                    context.startActivity(Intent.createChooser(share, "Поделиться профилем"))
-                }, modifier = Modifier.fillMaxWidth()) { Text("Поделиться ссылкой") }
-                FilledTonalButton(onClick = {
-                    context.getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText("Ссылка на профиль Салома", url))
-                    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.fillMaxWidth()) { Text("Скопировать ссылку") }
-                OutlinedButton(onClick = {
-                    exportingStyle = style.name
-                    save.launch("SALOM-${url.substringAfterLast('/')}-${style.name.lowercase(java.util.Locale.ROOT)}.png")
-                }, enabled = image != null && exportingStyle == null, modifier = Modifier.fillMaxWidth()) { Text("Скачать QR-код") }
-            }
-        }
+private fun GlassButton(text: String, modifier: Modifier, primary: Boolean = false, ink: Color = Color.White,
+    enabled: Boolean = true, onClick: () -> Unit) {
+    val white = Color.White
+    Box(modifier.heightIn(min = 48.dp).clip(CircleShape)
+        .background(if (primary) white else white.copy(alpha = .2f))
+        .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Text(text, style = SalomTheme.type.label, fontWeight = FontWeight.SemiBold,
+            color = (if (primary) ink else white).copy(alpha = if (enabled) 1f else .5f), maxLines = 1)
     }
 }

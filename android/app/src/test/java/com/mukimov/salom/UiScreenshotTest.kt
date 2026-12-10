@@ -3,6 +3,7 @@ package com.mukimov.salom
 import com.mukimov.salom.ui.preview.SampleChannelCatalog
 import com.mukimov.salom.ui.preview.SampleBottomBars
 import com.mukimov.salom.ui.preview.SampleComposer
+import com.mukimov.salom.ui.preview.SampleShareProfile
 import com.mukimov.salom.ui.preview.SamplePeerProfile
 import com.mukimov.salom.ui.preview.SampleConnecting
 import com.mukimov.salom.ui.preview.SampleEditProfile
@@ -45,6 +46,7 @@ class UiScreenshotTest {
     @Test fun bottomBarDark() = shot("bottom-bar", true) { SampleBottomBars() }
     @Test fun peerProfileLight() = shot("peer-profile", false) { SamplePeerProfile() }
     @Test fun peerProfileDark() = shot("peer-profile", true) { SamplePeerProfile() }
+    @Test fun shareProfileLight() = shot("share-profile", false) { SampleShareProfile() }
     @Test fun conversationLight() = shot("conversation", false) { SampleConversation() }
     @Test fun conversationDark() = shot("conversation", true) { SampleConversation() }
     @Test fun conversationChromeLight() = shot("conversation-chrome", false) { SampleConversationChrome() }
