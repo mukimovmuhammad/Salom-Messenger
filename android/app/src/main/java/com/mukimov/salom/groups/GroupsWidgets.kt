@@ -35,43 +35,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-internal fun GroupsBar(directory: DirectoryClient, onCreate: () -> Unit, onOpen: (GroupSummary) -> Unit) {
-    var groups by remember { mutableStateOf<List<GroupSummary>?>(null) }
-    LaunchedEffect(directory) {
-        groups = runCatching { directory.groups() }.getOrNull() ?: emptyList()
-    }
-    val list = groups
-    if (list == null) return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Группы", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick = onCreate) { Text("+ Создать", color = MaterialTheme.colorScheme.primary) }
-    }
-    if (list.isEmpty()) {
-        Text("Групп пока нет. Создай первую!", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        return
-    }
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list, key = { it.id }) { group ->
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.clickable { onOpen(group) }) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                        Text(group.title.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(group.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${group.members} участн.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun GroupCreateDialog(directory: DirectoryClient, onCreated: (GroupSummary) -> Unit, onDismiss: () -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }

@@ -12,12 +12,14 @@ import com.mukimov.salom.data.LocalChatCache
 import com.mukimov.salom.data.Store
 import com.mukimov.salom.groups.GroupChatScreen
 import com.mukimov.salom.groups.GroupCreateDialog
-import com.mukimov.salom.groups.GroupsBar
 import com.mukimov.salom.savedPerson
 import com.mukimov.salom.ui.components.Avatar
 import com.mukimov.salom.ui.components.CompactSearch
 import com.mukimov.salom.ui.components.Header
 import com.mukimov.salom.ui.components.NavIcon
+import com.mukimov.salom.ui.components.GroupAvatar
+import com.mukimov.salom.ui.components.GroupGlyph
+import com.mukimov.salom.ui.components.membersLabel
 
 import android.content.Context
 import androidx.lifecycle.Lifecycle
@@ -73,6 +75,19 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
             }
         }
     }
+    var groups by remember { mutableStateOf<List<GroupSummary>>(emptyList()) }
+    // Группы показываются прямо в списке чатов. Обновляем раз в 15 секунд и после выхода из группы.
+    LaunchedEffect(directory, activeGroup == null) {
+        if (activeGroup != null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                try { groups = directory.groups() }
+                catch (exception: CancellationException) { throw exception }
+                catch (_: Exception) { }
+                delay(15_000)
+            }
+        }
+    }
     var inboxError by remember { mutableStateOf<String?>(null) }
     val localCache = remember(context, directory.ownId) { LocalChatCache(context, directory.ownId) }
     LaunchedEffect(directory, localCache) {
@@ -100,6 +115,12 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
         }
         Column {
             Header("Чаты", connecting = rememberConnecting()) {
+                Box(Modifier.size(48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Новая группа", onClick = { creatingGroup = true })
+                    .semantics { contentDescription = "Новая группа" },
+                    contentAlignment = Alignment.Center) {
+                    GroupGlyph(MaterialTheme.colorScheme.onSurface, Modifier.size(26.dp))
+                }
                 val name = store.text("name", "С").ifBlank { "С" }
                 Box(Modifier.size(48.dp).clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile),
@@ -110,7 +131,6 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
             }
             CompactSearch(search, { search = it }, "Имя, username или номер")
             Spacer(Modifier.height(6.dp))
-            if (search.isEmpty()) GroupsBar(directory, { creatingGroup = true }, { activeGroup = it })
             val lastSaved = remember { store.messages("saved").lastOrNull() }
             if (search.isNotBlank()) {
                 var searchKind by remember { mutableStateOf("people") }
@@ -127,6 +147,12 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                     InboxChatRow(savedPerson, preview, chatListTime(lastSaved?.savedAt ?: 0, nowSeconds),
                         onClick = { onOpen(savedPerson) })
                 }
+                items(groups, key = { "group:" + it.id }, contentType = { "chat" }) { group ->
+                    InboxChatRow(Person("group:" + group.id, group.title, "", AvatarDefault, ""),
+                        group.description.ifBlank { membersLabel(group.members) }, "",
+                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                        leading = { GroupAvatar() }, onClick = { activeGroup = group })
+                }
                 items(remoteChats, key = { it.account.id }, contentType = { "chat" }) { conversation ->
                     val account = conversation.account
                     val person = Person(account.id, account.name, account.name.take(1).uppercase(), AvatarDefault,
@@ -135,7 +161,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                         conversation.unreadCount, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
                         onClick = { onOpenAccount(account) })
                 }
-                if (search.isEmpty() && remoteChats.isEmpty()) item {
+                if (search.isEmpty() && remoteChats.isEmpty() && groups.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(60.dp).clip(RoundedCornerShape(20.dp)).background(SalomTheme.colors.accent.copy(alpha = .18f)), contentAlignment = Alignment.Center) { NavIcon(0, MaterialTheme.colorScheme.onSurface, Modifier.size(27.dp)) }
                         Spacer(Modifier.height(16.dp))

@@ -34,6 +34,9 @@ import com.mukimov.salom.conversation.MissedCallsBanner
 import com.mukimov.salom.conversation.TypingBubble
 import com.mukimov.salom.conversation.UploadBanner
 import com.mukimov.salom.ui.components.Header
+import com.mukimov.salom.ui.components.GroupAvatar
+import com.mukimov.salom.ui.components.GroupGlyph
+import com.mukimov.salom.ui.components.membersLabel
 import com.mukimov.salom.ui.components.SalomBottomBar
 
 import androidx.compose.foundation.background
@@ -81,11 +84,17 @@ private val sampleMessages = listOf(
 @Composable
 internal fun SampleChatList() {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-        Header("Чаты", "4 диалога")
-        val previews = listOf("Покажешь скриншоты?", "Голосовое сообщение", "Фото", "Позвони, когда сможешь")
-        val times = listOf("09:43", "Вчера", "Пн", "12.11")
+        Header("Чаты", "4 диалога") {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                GroupGlyph(MaterialTheme.colorScheme.onSurface, Modifier.size(26.dp))
+            }
+        }
+        // Третья строка — группа: аватарка с двумя людьми и число участников.
+        val previews = listOf("Покажешь скриншоты?", "Голосовое сообщение", membersLabel(5), "Позвони, когда сможешь")
+        val times = listOf("09:43", "Вчера", "", "12.11")
         samplePeople.forEachIndexed { i, person ->
-            InboxChatRow(person, previews[i], times[i], unread = listOf(2, 0, 128, 0)[i]) {}
+            InboxChatRow(person, previews[i], times[i], unread = listOf(2, 0, 0, 0)[i],
+                leading = if (i == 2) ({ GroupAvatar() }) else null) {}
             if (i < samplePeople.lastIndex) HorizontalDivider(Modifier.padding(start = 70.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
         }

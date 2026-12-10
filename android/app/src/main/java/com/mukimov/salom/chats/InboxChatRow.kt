@@ -20,11 +20,11 @@ import com.mukimov.salom.ui.theme.SalomSpace
 @Composable
 internal fun InboxChatRow(
     person: Person, preview: String, timestamp: String, unread: Int = 0,
-    modifier: Modifier = Modifier, onClick: () -> Unit,
+    modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) {
     Row(modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(onClick = onClick)
         .padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(person, size = 46)
+        if (leading != null) leading() else Avatar(person, size = 46)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SalomSpace.xxs)) {
             Text(person.name, style = SalomTheme.type.subtitle,
