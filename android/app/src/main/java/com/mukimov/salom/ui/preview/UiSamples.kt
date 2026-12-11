@@ -64,6 +64,8 @@ import com.mukimov.salom.ui.theme.SalomTheme
  * Меняешь стиль — смотри эти картинки.
  */
 
+private val sampleMe = Person("me", "Мухаммад", "М", Color(0xFFD7D2F0), "")
+
 private val samplePeople = listOf(
     Person("1", "Алия Каримова", "АК", Color(0xFFB9D7F0), ""),
     Person("2", "Тимур", "Т", Color(0xFFF0D3B9), ""),
@@ -83,9 +85,11 @@ private val sampleMessages = listOf(
 )
 
 @Composable
-internal fun SampleChatList() {
+internal fun SampleChatList(storiesOpen: Boolean = false) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
         Header("Чаты", "4 диалога") {
+            // Свёрнутые истории: маленькая стопка аватарок в шапке.
+            if (!storiesOpen) com.mukimov.salom.chats.StoriesPile(sampleMe, "me", com.mukimov.salom.data.StoryFeed.people) {}
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 GroupGlyph(MaterialTheme.colorScheme.onSurface, Modifier.size(26.dp))
             }
@@ -101,7 +105,7 @@ internal fun SampleChatList() {
                 person("5", "Дилноза", false), person("2", "Тимур", true)))
             onDispose { com.mukimov.salom.data.StoryFeed.preview(emptyList()) }
         }
-        com.mukimov.salom.chats.StoriesRow(Person("me", "Мухаммад", "М", Color(0xFFD7D2F0), ""), "me",
+        if (storiesOpen) com.mukimov.salom.chats.StoriesRow(sampleMe, "me",
             com.mukimov.salom.data.StoryFeed.people, onAdd = {}, onOpen = {})
         // Третья строка — группа: аватарка с двумя людьми и число участников.
         val previews = listOf("Покажешь скриншоты?", "Голосовое сообщение", membersLabel(5), "Позвони, когда сможешь")
@@ -124,6 +128,23 @@ internal fun SampleConversation() {
                 val newer = sampleMessages.getOrNull(i + 1)
                 ChatMessage(message, bubbleWidth, media = null, player = null,
                     grouped = newer != null && newer.mine == message.mine, peerName = "Алия Каримова")
+            }
+        }
+    }
+}
+
+/** Просмотр истории: 9:16, три полоски (вторая идёт), аватарка, username и «12 мин». */
+@Composable
+internal fun SampleStory() {
+    val now = 1_765_400_000.0
+    val items = (1..3).map { com.mukimov.salom.data.StoryItem("s$it", "photo", "image/jpeg", 3000,
+        now - 720, now + 3600, viewed = it < 2, liked = false) }
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        com.mukimov.salom.stories.StoryFrame(com.mukimov.salom.data.StoryOwner("1", "Алия Каримова", "aliya", ""),
+            items, 1, .45f, now, onClose = {}, modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)) {
+            Box(Modifier.fillMaxSize().background(SalomTheme.colors.accent.copy(alpha = .35f)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.mukimov.salom.R.drawable.login_cubes),
+                    null, Modifier.size(240.dp))
             }
         }
     }
@@ -344,6 +365,9 @@ internal fun SampleBottomBars() {
         listOf(0, 4, 2, 3).forEach { SalomBottomBar(tabs, tab = it) {} }
     }
 }
+
+@Composable
+internal fun SampleStoriesOpen() = SampleChatList(storiesOpen = true)
 
 @Composable
 internal fun SampleMainScreen() {

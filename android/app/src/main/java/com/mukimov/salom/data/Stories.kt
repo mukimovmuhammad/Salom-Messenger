@@ -43,6 +43,11 @@ internal suspend fun DirectoryClient.stories(): List<StoryPerson> = withContext(
     (0 until array.length()).mapNotNull { storyPerson(array.getJSONObject(it)) }
 }
 
+/** Отметить историю просмотренной (сервер не считает просмотры автора). */
+internal suspend fun DirectoryClient.markStoryViewed(storyId: String) = withContext(Dispatchers.IO) {
+    request("stories/$storyId/view", JSONObject(), "POST"); Unit
+}
+
 /** Истории любого человека (для профиля). */
 internal suspend fun DirectoryClient.personStories(profileId: String): StoryPerson? = withContext(Dispatchers.IO) {
     storyPerson(request("profiles/" + URLEncoder.encode(profileId, "UTF-8") + "/stories"))
@@ -69,6 +74,17 @@ internal object StoryFeed {
         val now = System.currentTimeMillis() / 1000.0
         val live = person.stories.filter { it.expires > now }
         return when { live.isEmpty() -> StoryRing.None; live.all { it.viewed } -> StoryRing.Seen; else -> StoryRing.Unseen }
+    }
+
+    /** История просмотрена: кольцо сразу становится серым, не дожидаясь сервера. */
+    fun markViewed(storyId: String) {
+        fun mark(person: StoryPerson): StoryPerson {
+            if (person.stories.none { it.id == storyId && !it.viewed }) return person
+            val items = person.stories.map { if (it.id == storyId) it.copy(viewed = true) else it }
+            return person.copy(stories = items, allViewed = items.all { it.viewed })
+        }
+        people = people.map(::mark)
+        extra = extra.mapValues { (_, person) -> person?.let(::mark) }
     }
 
     /** Для превью и тестов скриншотов. */

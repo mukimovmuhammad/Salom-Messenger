@@ -1,5 +1,18 @@
 package com.mukimov.salom.chats
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.mukimov.salom.data.StoryFeed
 import com.mukimov.salom.data.stories
 import com.mukimov.salom.data.visibleError
@@ -103,6 +116,21 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
         }
     }
     var inboxError by remember { mutableStateOf<String?>(null) }
+    var viewingStories by remember { mutableStateOf<String?>(null) }
+    var storiesOpen by rememberSaveable { mutableStateOf(false) }
+    // Свайп вниз в начале списка раскрывает истории, прокрутка вверх — сворачивает.
+    val storiesGesture = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f && storiesOpen) storiesOpen = false
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 6f && source == NestedScrollSource.UserInput && !storiesOpen) storiesOpen = true
+                return Offset.Zero
+            }
+        }
+    }
     val localCache = remember(context, directory.ownId) { LocalChatCache(context, directory.ownId) }
     LaunchedEffect(directory, localCache) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -128,7 +156,14 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
             return@Box
         }
         Column {
+            val myName = store.text("name", "С").ifBlank { "С" }
+            val me = Person(directory.ownId, myName, myName.take(1).uppercase(), AvatarDefault, "",
+                avatarUrl = store.text("avatar_url"))
             Header("Чаты", connecting = rememberConnecting()) {
+                // Свёрнутые истории — маленькая стопка; раскрываются нажатием или свайпом вниз.
+                AnimatedVisibility(!storiesOpen, enter = fadeIn(), exit = fadeOut()) {
+                    StoriesPile(me, directory.ownId, StoryFeed.people) { storiesOpen = true }
+                }
                 Box(Modifier.size(48.dp).clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = "Новая группа", onClick = { creatingGroup = true })
                     .semantics { contentDescription = "Новая группа" },
@@ -143,6 +178,16 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                         avatarUrl = store.text("avatar_url")), size = 38, ring = StoryFeed.ring(directory.ownId))
                 }
             }
+            AnimatedVisibility(storiesOpen && search.isBlank(),
+                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically() + fadeOut()) {
+                // Каждый раз при раскрытии аватарки вырастают из маленьких до своего размера.
+                val grow = remember { Animatable(.45f) }
+                LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = .7f, stiffness = Spring.StiffnessMediumLow)) }
+                // Добавление истории — группа 6; пока «+» ничего не открывает.
+                StoriesRow(me, directory.ownId, StoryFeed.people, onAdd = {},
+                    onOpen = { owner -> viewingStories = owner }, grow = grow.value)
+            }
             CompactSearch(search, { search = it }, "Имя, username или номер")
             Spacer(Modifier.height(6.dp))
             val lastSaved = remember { store.messages("saved").lastOrNull() }
@@ -154,14 +199,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 }
                 if (searchKind == "people") SmartPeopleResults(context, search, accounts, directory, onOpenAccount, onProfile)
                 else MessageSearchResults(directory, search, onOpenAccount)
-            } else LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
-                item(key = "stories", contentType = "stories") {
-                    val name = store.text("name", "С").ifBlank { "С" }
-                    // Просмотр и добавление историй — следующие группы; пока нажатия ничего не открывают.
-                    StoriesRow(Person(directory.ownId, name, name.take(1).uppercase(), AvatarDefault, "",
-                        avatarUrl = store.text("avatar_url")), directory.ownId, StoryFeed.people,
-                        onAdd = {}, onOpen = {})
-                }
+            } else LazyColumn(Modifier.nestedScroll(storiesGesture), contentPadding = PaddingValues(bottom = 90.dp)) {
                 inboxError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) } }
                 item(key = "saved", contentType = "chat") {
                     val preview = lastSaved?.let { it.text.ifBlank { it.attachment?.name.orEmpty() } } ?: savedPerson.preview
@@ -194,6 +232,9 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
         }
         FloatingActionButton(onClick = onNew, containerColor = SalomTheme.colors.accent, contentColor = SalomTheme.colors.onAccent, shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp).size(48.dp)
             .semantics { contentDescription = "Контакты" }) { NavIcon(1, SalomTheme.colors.onAccent) }
+    }
+    viewingStories?.let { owner ->
+        com.mukimov.salom.stories.StoryViewer(directory, StoryFeed.people, owner) { viewingStories = null }
     }
     if (creatingGroup) GroupCreateDialog(directory, { created -> creatingGroup = false; activeGroup = created }, { creatingGroup = false })
 }

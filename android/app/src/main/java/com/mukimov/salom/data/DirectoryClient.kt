@@ -549,6 +549,33 @@ internal class DirectoryClient(context: Context) {
         transfer(request, "Не удалось отправить вложение") { Unit }
     }
 
+    /** Скачивает файл истории (до 40 МБ) и проверяет контрольную сумму. */
+    internal suspend fun downloadStory(storyId: String, file: java.io.File) {
+        transfer(mediaRequest("stories/$storyId/file").build(), "Не удалось загрузить историю") { response ->
+            val temporary = java.io.File(file.parentFile, "$storyId.${UUID.randomUUID()}.part")
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            try {
+                val body = response.body ?: throw DirectoryException("История недоступна")
+                var total = 0L
+                body.byteStream().use { input -> temporary.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 40L * 1024 * 1024) throw DirectoryException("История слишком большая")
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                } }
+                val expected = response.header("X-Content-SHA256")
+                if (expected != null && expected != digest.digest().joinToString("") { "%02x".format(it) })
+                    throw DirectoryException("Контрольная сумма истории не совпала")
+                if (!temporary.renameTo(file)) throw DirectoryException("Не удалось сохранить историю")
+            } finally { temporary.delete() }
+        }
+    }
+
     internal suspend fun downloadAttachment(attachment: Attachment, file: java.io.File, progress: (Float) -> Unit) {
         val path = if (attachment.kind == "channel") "channel-posts/${attachment.id}/file" else "attachments/${attachment.id}"
         transfer(mediaRequest(path).build(), "Не удалось скачать файл. Проверь интернет и повтори") { response ->
