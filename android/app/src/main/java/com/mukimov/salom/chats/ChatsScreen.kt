@@ -1,5 +1,7 @@
 package com.mukimov.salom.chats
 
+import com.mukimov.salom.data.StoryFeed
+import com.mukimov.salom.data.stories
 import com.mukimov.salom.data.visibleError
 import com.mukimov.salom.ui.components.rememberConnecting
 import com.mukimov.salom.ui.theme.SalomTheme
@@ -89,6 +91,17 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
             }
         }
     }
+    // Истории: лента обновляется раз в 30 секунд, пока «Чаты» на экране.
+    LaunchedEffect(directory) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                try { StoryFeed.update(directory.stories()) }
+                catch (exception: CancellationException) { throw exception }
+                catch (_: Exception) { }
+                delay(30_000)
+            }
+        }
+    }
     var inboxError by remember { mutableStateOf<String?>(null) }
     val localCache = remember(context, directory.ownId) { LocalChatCache(context, directory.ownId) }
     LaunchedEffect(directory, localCache) {
@@ -127,7 +140,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                     .clickable(role = Role.Button, onClickLabel = "Открыть профиль", onClick = onProfile),
                     contentAlignment = Alignment.Center) {
                     Avatar(Person("inbox-profile", name, name.take(1).uppercase(), AvatarDefault, "",
-                        avatarUrl = store.text("avatar_url")), size = 34)
+                        avatarUrl = store.text("avatar_url")), size = 38, ring = StoryFeed.ring(directory.ownId))
                 }
             }
             CompactSearch(search, { search = it }, "Имя, username или номер")
@@ -142,6 +155,13 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 if (searchKind == "people") SmartPeopleResults(context, search, accounts, directory, onOpenAccount, onProfile)
                 else MessageSearchResults(directory, search, onOpenAccount)
             } else LazyColumn(contentPadding = PaddingValues(bottom = 90.dp)) {
+                item(key = "stories", contentType = "stories") {
+                    val name = store.text("name", "С").ifBlank { "С" }
+                    // Просмотр и добавление историй — следующие группы; пока нажатия ничего не открывают.
+                    StoriesRow(Person(directory.ownId, name, name.take(1).uppercase(), AvatarDefault, "",
+                        avatarUrl = store.text("avatar_url")), directory.ownId, StoryFeed.people,
+                        onAdd = {}, onOpen = {})
+                }
                 inboxError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) } }
                 item(key = "saved", contentType = "chat") {
                     val preview = lastSaved?.let { it.text.ifBlank { it.attachment?.name.orEmpty() } } ?: savedPerson.preview

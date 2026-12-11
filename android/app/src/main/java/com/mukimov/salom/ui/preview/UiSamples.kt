@@ -90,6 +90,19 @@ internal fun SampleChatList() {
                 GroupGlyph(MaterialTheme.colorScheme.onSurface, Modifier.size(26.dp))
             }
         }
+        // Истории: я (есть история), Алия (новая — синее кольцо), Тимур (просмотрена — серое), Дилноза.
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            val now = System.currentTimeMillis() / 1000.0
+            fun person(id: String, name: String, viewed: Boolean) = com.mukimov.salom.data.StoryPerson(
+                com.mukimov.salom.data.StoryOwner(id, name, "", ""),
+                listOf(com.mukimov.salom.data.StoryItem("s$id", "photo", "image/jpeg", 3000, now - 600, now + 3600, viewed, false)),
+                viewed)
+            com.mukimov.salom.data.StoryFeed.preview(listOf(person("me", "Я", false), person("1", "Алия Каримова", false),
+                person("5", "Дилноза", false), person("2", "Тимур", true)))
+            onDispose { com.mukimov.salom.data.StoryFeed.preview(emptyList()) }
+        }
+        com.mukimov.salom.chats.StoriesRow(Person("me", "Мухаммад", "М", Color(0xFFD7D2F0), ""), "me",
+            com.mukimov.salom.data.StoryFeed.people, onAdd = {}, onOpen = {})
         // Третья строка — группа: аватарка с двумя людьми и число участников.
         val previews = listOf("Покажешь скриншоты?", "Голосовое сообщение", membersLabel(5), "Позвони, когда сможешь")
         val times = listOf("09:43", "Вчера", "", "12.11")

@@ -3,6 +3,7 @@ package com.mukimov.salom.conversation
 import com.mukimov.salom.Person
 import com.mukimov.salom.chats.SalomAccount
 import com.mukimov.salom.data.DirectoryClient
+import com.mukimov.salom.data.personStories
 import com.mukimov.salom.data.SalomPhotos
 import com.mukimov.salom.profile.ProfileLinks
 import com.mukimov.salom.profile.ShareProfileScreen
@@ -45,6 +46,10 @@ internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, onlin
     var account by remember(person.id) { mutableStateOf<SalomAccount?>(null) }
     var viewingPhoto by remember(person.id) { mutableStateOf(false) }
     var sharingProfile by remember(person.id) { mutableStateOf(false) }
+    LaunchedEffect(person.id, directory) {
+        // Истории человека — чтобы показать кольцо, даже если он не из ленты «Чатов».
+        runCatching { com.mukimov.salom.data.StoryFeed.remember(person.id, directory.personStories(person.id)) }
+    }
     LaunchedEffect(person.id, directory) {
         try { account = directory.peer(person.id) }
         catch (cancelled: CancellationException) { throw cancelled }

@@ -1,0 +1,76 @@
+package com.mukimov.salom.data
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URLEncoder
+
+/** Одна история (фото — 3 с, видео — до 120 с). views/likes приходят только автору. */
+internal data class StoryItem(
+    val id: String, val kind: String, val mime: String, val durationMs: Long,
+    val created: Double, val expires: Double, val viewed: Boolean, val liked: Boolean,
+    val views: Int = 0, val likes: Int = 0,
+)
+
+internal data class StoryOwner(val id: String, val name: String, val username: String, val avatarUrl: String)
+
+/** Истории одного человека, по порядку публикации. */
+internal data class StoryPerson(val owner: StoryOwner, val stories: List<StoryItem>, val allViewed: Boolean)
+
+/** Кольцо вокруг аватарки: нет историй, есть непросмотренные (синее), всё просмотрено (серое). */
+internal enum class StoryRing { None, Unseen, Seen }
+
+private fun storyItem(json: JSONObject) = StoryItem(
+    json.getString("id"), json.getString("kind"), json.getString("mime"), json.optLong("duration_ms", 3000),
+    json.optDouble("created"), json.optDouble("expires"), json.optBoolean("viewed"), json.optBoolean("liked"),
+    json.optInt("views"), json.optInt("likes"))
+
+private fun storyPerson(json: JSONObject): StoryPerson? {
+    val owner = json.optJSONObject("owner") ?: return null
+    val array = json.getJSONArray("stories")
+    val items = (0 until array.length()).map { storyItem(array.getJSONObject(it)) }
+    if (items.isEmpty()) return null
+    return StoryPerson(StoryOwner(owner.getString("id"), owner.optString("name"), owner.optString("username"),
+        owner.optString("avatar_url")), items, items.all { it.viewed })
+}
+
+/** Лента историй «Чатов»: свои и тех, с кем есть переписка. */
+internal suspend fun DirectoryClient.stories(): List<StoryPerson> = withContext(Dispatchers.IO) {
+    val array = request("stories").getJSONArray("people")
+    (0 until array.length()).mapNotNull { storyPerson(array.getJSONObject(it)) }
+}
+
+/** Истории любого человека (для профиля). */
+internal suspend fun DirectoryClient.personStories(profileId: String): StoryPerson? = withContext(Dispatchers.IO) {
+    storyPerson(request("profiles/" + URLEncoder.encode(profileId, "UTF-8") + "/stories"))
+}
+
+/**
+ * Общее состояние историй для всего приложения: по нему любая аватарка знает,
+ * рисовать ли кольцо. Обновляется из «Чатов» и из профиля человека.
+ */
+internal object StoryFeed {
+    var people by mutableStateOf<List<StoryPerson>>(emptyList())
+        private set
+    private var extra by mutableStateOf<Map<String, StoryPerson?>>(emptyMap())
+
+    fun update(latest: List<StoryPerson>) { if (latest != people) people = latest }
+
+    fun remember(profileId: String, person: StoryPerson?) { extra = extra + (profileId to person) }
+
+    fun person(profileId: String): StoryPerson? =
+        people.firstOrNull { it.owner.id == profileId } ?: extra[profileId]
+
+    fun ring(profileId: String): StoryRing {
+        val person = person(profileId) ?: return StoryRing.None
+        val now = System.currentTimeMillis() / 1000.0
+        val live = person.stories.filter { it.expires > now }
+        return when { live.isEmpty() -> StoryRing.None; live.all { it.viewed } -> StoryRing.Seen; else -> StoryRing.Unseen }
+    }
+
+    /** Для превью и тестов скриншотов. */
+    internal fun preview(latest: List<StoryPerson>) { people = latest }
+}

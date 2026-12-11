@@ -141,7 +141,8 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
                     .semantics { contentDescription = if (avatarUrl.isBlank()) "Добавить фото профиля" else "Посмотреть фото профиля" },
                 contentAlignment = Alignment.Center
             ) {
-                Avatar(Person("me", name, name.trim().take(1).uppercase().ifEmpty { "С" }, AvatarDefault, "", avatarUrl = avatarUrl), 116)
+                Avatar(Person("me", name, name.trim().take(1).uppercase().ifEmpty { "С" }, AvatarDefault, "", avatarUrl = avatarUrl), 116,
+                    ring = com.mukimov.salom.data.StoryFeed.ring(directory.ownId))
                 if (avatarBusy) CircularProgressIndicator(Modifier.size(28.dp), color = SalomTheme.colors.accent, strokeWidth = 3.dp)
             }
         }
