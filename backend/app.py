@@ -26,6 +26,7 @@ from redis.asyncio import Redis as AsyncRedis
 import media
 import channels
 import groups
+import stories
 from database import INTEGRITY_ERRORS, PostgresConnection, create_pool
 from realtime import RealtimeHub
 from push import PushDispatcher
@@ -124,6 +125,7 @@ def initialize():
             db.executescript(channels.DDL)
             db.executescript(PRIVACY_DDL)
             db.executescript(groups.PG_DDL)
+            db.executescript(stories.DDL)
             # Additive call schema; safe to apply on existing PostgreSQL installs.
             db.executescript('''CREATE TABLE IF NOT EXISTS email_identities (profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE);CREATE TABLE IF NOT EXISTS call_sessions (
               id TEXT PRIMARY KEY, caller_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -212,6 +214,7 @@ def initialize():
         db.executescript(channels.DDL)
         db.executescript(PRIVACY_DDL)
         db.executescript(groups.DDL)
+        db.executescript(stories.DDL)
         db.execute(REACTION_SCHEMA)
         if 'media_mode' not in {row[1] for row in db.execute('PRAGMA table_info(call_sessions)')}:
             db.execute("ALTER TABLE call_sessions ADD COLUMN media_mode TEXT NOT NULL DEFAULT 'audio'")
@@ -236,15 +239,17 @@ async def lifespan(app):
     app.state.runtime_metrics = RuntimeMetrics()
     reporter = RuntimeReporter(app.state.runtime_metrics, lambda: app.state.realtime.connection_count)
     call_reaper = asyncio.create_task(reap_calls(), name='salom-call-reaper')
+    story_reaper = asyncio.create_task(purge_stories(), name='salom-story-reaper')
     try:
         reporter.start()
         app.state.push = PushDispatcher(connect)
         app.state.push.start()
         yield
     finally:
-        call_reaper.cancel()
-        try: await call_reaper
-        except asyncio.CancelledError: pass
+        for task in (call_reaper, story_reaper):
+            task.cancel()
+            try: await task
+            except asyncio.CancelledError: pass
         if relay_task:
             relay_task.cancel()
             try: await relay_task
@@ -306,6 +311,15 @@ async def reap_calls():
             logging.getLogger(__name__).exception('Call expiration failed')
         await asyncio.sleep(10)
 
+async def purge_stories():
+    """Раз в минуту удаляет истории старше 24 часов: из базы и с диска."""
+    while True:
+        try:
+            await asyncio.to_thread(stories.purge_expired, connect)
+        except Exception:
+            logging.getLogger(__name__).exception('Story cleanup failed')
+        await asyncio.sleep(60)
+
 def publish_realtime(profile_id: str, event: dict) -> None:
     hub = getattr(app.state, 'realtime', None)
     loop = getattr(app.state, 'event_loop', None)
@@ -343,7 +357,7 @@ async def bounds(request: Request, call_next):
     started = time.perf_counter()
     status = 500
     try:
-        limits = {'/attachments': media.MAX_FILE, '/profiles/me/avatar': media.MAX_AVATAR}
+        limits = {'/attachments': media.MAX_FILE, '/profiles/me/avatar': media.MAX_AVATAR, '/stories': stories.MAX_STORY}
         path = request.url.path
         effective_limit = limits.get(path, 65536)
         if path.startswith('/channels/') and '/media-posts/' in path:
@@ -509,6 +523,7 @@ install_auth_routes(app, connect, current_profile, public, digest)
 media.install_routes(app, connect, current_profile, throttle)
 channels.install_routes(app, connect, current_profile, throttle, getattr(app.state, "push", None))
 groups.install_routes(app, connect, current_profile, throttle, getattr(app.state, "push", None), publish_realtime)
+stories.install_routes(app, connect, current_profile, throttle)
 
 def message_reactions(db, message_ids):
     if not message_ids:
