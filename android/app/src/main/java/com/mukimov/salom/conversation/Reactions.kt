@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.mukimov.salom.ui.components.ReactionSticker
 import com.mukimov.salom.ui.theme.SalomSpace
 import com.mukimov.salom.ui.theme.SalomTheme
 import kotlinx.coroutines.delay
@@ -65,7 +66,7 @@ internal fun ReactionPickerRow(current: String?, onReact: (String) -> Unit) {
                 .selectable(selected, interactionSource = press, indication = null, role = Role.Button) { onReact(emoji) }
                 .semantics { contentDescription = if (selected) "Убрать реакцию «$label»" else label },
                 contentAlignment = Alignment.Center) {
-                Text(emoji, style = SalomTheme.type.reactionLarge)
+                ReactionSticker(emoji, 30.dp)
             }
         }
     }
@@ -93,7 +94,7 @@ internal fun ReactionChips(
                 .then(if (onClick != null) Modifier.clickable(onClickLabel = "Поставить реакцию", onClick = onClick) else Modifier)
                 .padding(horizontal = SalomSpace.sm, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SalomSpace.xs)) {
-                Text(emoji, style = SalomTheme.type.reaction)
+                ReactionSticker(emoji, 18.dp)
                 if (count > 1) Text("$count", style = SalomTheme.type.label, color = contentColor)
             }
         }
