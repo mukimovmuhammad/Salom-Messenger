@@ -105,11 +105,23 @@ internal fun WideButton(text: String, modifier: Modifier = Modifier, background:
     }
 }
 
-/** «Выйти из профиля»: красная пилюля с белым текстом и иконкой. Есть только в профиле. */
+/** «Выйти из профиля»: красная рамка, иконка в кружке и красный текст. Есть только в профиле. */
 @Composable
 internal fun LogoutButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    WideButton("Выйти из профиля", modifier, background = SalomTheme.colors.danger,
-        content = Color.White, icon = "exit", onClick = onClick)
+    val red = SalomTheme.colors.danger
+    val shape = RoundedCornerShape(SalomRadius.xl)
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape)
+        .background(red.copy(alpha = if (SalomTheme.isDark) .10f else .06f))
+        .border(1.5.dp, red, shape)
+        .clickable(role = Role.Button, onClick = onClick)
+        .padding(horizontal = SalomSpace.lg, vertical = SalomSpace.sm),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).border(1.5.dp, red, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.requiredSize(24.dp).scale(.7f)) { ProfileIcon("exit", red) }
+        }
+        Spacer(Modifier.width(SalomSpace.md))
+        Text("Выйти из профиля", style = SalomTheme.type.body, color = red, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** Строка «название слева — значение справа». */
