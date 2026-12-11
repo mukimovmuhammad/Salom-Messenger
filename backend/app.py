@@ -96,6 +96,12 @@ REACTION_SCHEMA = '''CREATE TABLE IF NOT EXISTS message_reactions (
   emoji TEXT NOT NULL, PRIMARY KEY(message_id, actor_id))'''
 REACTION_EMOJI = frozenset(('👍', '❤️', '😂', '😮', '😢', '🔥'))
 
+# Приватность профиля: email виден другим, только если владелец сам включил это.
+PRIVACY_DDL = """CREATE TABLE IF NOT EXISTS profile_privacy (
+    profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+    show_email INTEGER NOT NULL DEFAULT 0
+);"""
+
 def initialize():
     if os.environ.get('SALOM_REQUIRE_POSTGRES') == '1' and not PG_DSN:
         raise RuntimeError('SALOM_DATABASE_URL is required on this server')
@@ -116,6 +122,7 @@ def initialize():
             media.avatar_schema(db)
             db.execute(media.ALBUM_SCHEMA)
             db.executescript(channels.DDL)
+            db.executescript(PRIVACY_DDL)
             db.executescript(groups.PG_DDL)
             # Additive call schema; safe to apply on existing PostgreSQL installs.
             db.executescript('''CREATE TABLE IF NOT EXISTS email_identities (profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE);CREATE TABLE IF NOT EXISTS call_sessions (
@@ -203,6 +210,7 @@ def initialize():
         media.schema(db)
         db.execute(media.ALBUM_SCHEMA)
         db.executescript(channels.DDL)
+        db.executescript(PRIVACY_DDL)
         db.executescript(groups.DDL)
         db.execute(REACTION_SCHEMA)
         if 'media_mode' not in {row[1] for row in db.execute('PRAGMA table_info(call_sessions)')}:
@@ -904,6 +912,35 @@ def register_push(body: PushTokenInput, authorization: str | None = Header(defau
 def profile_details(row):
     return {**with_presence(row), 'about': row.get('about') or '', 'joined_at': row.get('created')}
 
+class PrivacyInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    show_email: bool
+
+def shared_email(db, profile_id):
+    row = db.execute("""SELECT a.email FROM profile_privacy p JOIN accounts a ON a.profile_id=p.profile_id
+        WHERE p.profile_id=? AND p.show_email=1""", (profile_id,)).fetchone()
+    return (row['email'] or '') if row else ''
+
+@app.get('/profile/privacy')
+def get_privacy(authorization: str | None = Header(default=None)):
+    me = current_profile(authorization)
+    with connect() as db:
+        row = db.execute('SELECT show_email FROM profile_privacy WHERE profile_id=?', (me['id'],)).fetchone()
+    return {'show_email': bool(row and row['show_email'])}
+
+@app.put('/profile/privacy')
+def put_privacy(body: PrivacyInput, authorization: str | None = Header(default=None)):
+    me = current_profile(authorization)
+    throttle('privacy:' + me['id'], limit=30)
+    with connect() as db:
+        db.execute("""INSERT INTO profile_privacy(profile_id,show_email) VALUES(?,?)
+            ON CONFLICT(profile_id) DO UPDATE SET show_email=excluded.show_email""", (me['id'], int(body.show_email)))
+    return {'show_email': body.show_email}
+
+def with_email(details, db, peer_id):
+    email = shared_email(db, peer_id)
+    return {**details, 'email': email} if email else details
+
 @app.get('/profiles/{peer_id}')
 def get_profile(peer_id: str, authorization: str | None = Header(default=None)):
     current_profile(authorization)
@@ -913,7 +950,8 @@ def get_profile(peer_id: str, authorization: str | None = Header(default=None)):
             cached = cache.get('salom:cache:profile:' + peer_id)
             if cached:
                 data = json.loads(cached)
-                if 'created' in data and 'about' in data: return profile_details(data)
+                if 'created' in data and 'about' in data:
+                    with connect() as db: return with_email(profile_details(data), db, peer_id)
         except Exception:
             pass
     with connect() as db:
@@ -923,7 +961,7 @@ def get_profile(peer_id: str, authorization: str | None = Header(default=None)):
         if cache is not None:
             try: cache.setex('salom:cache:profile:' + peer_id, 20, json.dumps({key: result.get(key) for key in ('id','name','username','is_active','avatar_url','online_at','created','about')}, separators=(',', ':')))
             except Exception: pass
-        return profile_details(result)
+        return with_email(profile_details(result), db, peer_id)
 
 @app.post('/presence')
 def heartbeat(authorization: str | None = Header(default=None)):

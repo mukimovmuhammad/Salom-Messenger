@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 internal data class SalomAccount(val id: String, val name: String, val username: String, val phone: String, val is_active: Boolean,
-    val avatarUrl: String = "", val about: String? = null, val joinedAt: Long? = null)
+    val avatarUrl: String = "", val about: String? = null, val joinedAt: Long? = null, val email: String = "")
 internal enum class ContactDestination { CHAT, INVITE, UNKNOWN }
 internal fun contactDestination(account: SalomAccount?): ContactDestination = when {
     account == null -> ContactDestination.UNKNOWN

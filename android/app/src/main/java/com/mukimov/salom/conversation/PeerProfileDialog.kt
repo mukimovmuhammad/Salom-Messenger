@@ -65,6 +65,7 @@ internal fun PeerProfileDialog(person: Person, directory: DirectoryClient, onlin
                 onCall = onCall?.let { call -> { video: Boolean -> onDismiss(); call(video) } },
                 onShare = shareUrl?.let { { sharingProfile = true } },
                 onPhoto = if (profile.avatarUrl.isNotBlank()) ({ viewingPhoto = true }) else null,
+                email = current?.email.orEmpty(),
                 channel = { com.mukimov.salom.channels.MainChannelSection(directory, person.id,
                     modifier = Modifier.padding(top = com.mukimov.salom.ui.theme.SalomSpace.md)) })
         }

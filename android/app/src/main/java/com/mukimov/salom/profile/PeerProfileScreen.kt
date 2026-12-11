@@ -37,7 +37,7 @@ internal fun peerCoverTheme(id: String): Int = Math.floorMod(id.hashCode(), Prof
 internal fun PeerProfileContent(
     profile: Person, about: String, since: String?, online: Boolean,
     onBack: () -> Unit, onMessage: () -> Unit, onCall: ((video: Boolean) -> Unit)?,
-    onShare: (() -> Unit)?, onPhoto: (() -> Unit)?, channel: (@Composable () -> Unit)? = null,
+    onShare: (() -> Unit)?, onPhoto: (() -> Unit)?, channel: (@Composable () -> Unit)? = null, email: String = "",
 ) {
     val palette = MaterialTheme.colorScheme
     val dark = SalomTheme.isDark
@@ -82,12 +82,13 @@ internal fun PeerProfileContent(
                 }
             }
             val username = profile.username.trimStart('@').takeIf(String::isNotBlank)
-            if (about.isNotBlank() || username != null || since != null) {
+            if (about.isNotBlank() || username != null || email.isNotBlank() || since != null) {
                 Spacer(Modifier.height(SalomSpace.lg))
                 SalomCard {
                     var first = true
                     if (about.isNotBlank()) { AboutRow(about); first = false }
                     if (username != null) { if (!first) ProfileDivider(); InfoRow("Имя пользователя", "@$username"); first = false }
+                    if (email.isNotBlank()) { if (!first) ProfileDivider(); InfoRow("Email", email); first = false }
                     if (since != null) { if (!first) ProfileDivider(); InfoRow("В Саломе с", since) }
                 }
             }

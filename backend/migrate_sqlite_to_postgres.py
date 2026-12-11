@@ -50,6 +50,7 @@ TABLES = {
     'channel_notify_prefs': ('channel_id', 'profile_id', 'enabled'),
     'channel_images': ('channel_id', 'kind', 'revision', 'jpeg_base64'),
     'profile_main_channels': ('profile_id', 'channel_id'),
+    'profile_privacy': ('profile_id', 'show_email'),
     'groups': ('id', 'owner_id', 'title', 'title_key', 'description', 'avatar_rev', 'created', 'updated'),
     'group_members': ('group_id', 'profile_id', 'role', 'joined', 'last_read'),
     'group_messages': ('id', 'group_id', 'sender_id', 'client_id', 'text', 'created', 'attachment_id', 'reply_to_id', 'edited_at', 'location_id'),
@@ -69,6 +70,7 @@ ORDER_COLUMNS = {
     'channel_notify_prefs': ('channel_id', 'profile_id'),
     'channel_images': ('channel_id', 'kind'),
     'profile_main_channels': ('profile_id',),
+    'profile_privacy': ('profile_id',),
     'groups': ('id',),
     'group_members': ('group_id', 'profile_id'),
     'group_messages': ('id',),
@@ -230,7 +232,7 @@ def validate_source(path: Path):
     found_tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
     expected_tables = set(TABLES)
     optional_tables = {"call_sessions", "call_push_jobs", "profile_avatars", "email_identities",
-                       "message_reactions", "session_devices", "message_album_photos", 'channels', 'channel_subscriptions', 'channel_posts', 'channel_files', 'channel_comments', 'channel_reactions', 'channel_post_views', 'channel_notify_prefs', 'channel_images', 'profile_main_channels',
+                       "message_reactions", "session_devices", "message_album_photos", 'channels', 'channel_subscriptions', 'channel_posts', 'channel_files', 'channel_comments', 'channel_reactions', 'channel_post_views', 'channel_notify_prefs', 'channel_images', 'profile_main_channels', 'profile_privacy',
                        'groups', 'group_members', 'group_messages', 'group_files', 'group_message_reactions', 'group_pins', 'group_hides'}
     if found_tables - expected_tables or expected_tables - found_tables - optional_tables:
         db.close()

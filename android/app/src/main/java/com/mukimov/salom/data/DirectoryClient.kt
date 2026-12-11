@@ -319,7 +319,17 @@ internal class DirectoryClient(context: Context) {
 
     private fun account(json: JSONObject) = SalomAccount(json.getString("id"), json.getString("name"),
         json.optString("username"), "", json.optBoolean("is_active"), json.optString("avatar_url"),
-        about = json.opt("about") as? String, joinedAt = json.optLong("joined_at").takeIf { it > 0 })
+        about = json.opt("about") as? String, joinedAt = json.optLong("joined_at").takeIf { it > 0 },
+        email = json.optString("email"))
+
+    /** Показывать ли мой email в профиле другим (по умолчанию нет). */
+    suspend fun emailVisible(): Boolean = withContext(Dispatchers.IO) {
+        request("profile/privacy", null, "GET").optBoolean("show_email")
+    }
+
+    suspend fun setEmailVisible(visible: Boolean): Boolean = withContext(Dispatchers.IO) {
+        request("profile/privacy", JSONObject().put("show_email", visible), "PUT").optBoolean("show_email")
+    }
 
     suspend fun sendMessage(peerId: String, text: String, clientId: String, attachment: Attachment? = null, replyToId: Long? = null): Message = withContext(Dispatchers.IO) {
         syncLocal()

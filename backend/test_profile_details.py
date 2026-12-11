@@ -39,3 +39,14 @@ class ProfileDetailsTests(unittest.TestCase):
         self.assertNotIn('token_hash', public)
         self.assertEqual(client.put('/profile', json={**edit, 'about': ''}, headers=own).json()['about'], '')
         self.assertEqual(client.get(f'/profiles/{owner}', headers=other).json()['about'], '')
+
+        # Email виден другу, только если владелец сам разрешил.
+        self.assertEqual(client.get('/profile/privacy').status_code, 401)
+        self.assertEqual(client.get('/profile/privacy', headers=own).json(), {'show_email': False})
+        self.assertEqual(client.put('/profile/privacy', json={'show_email': 'yes please'}, headers=own).status_code, 422)
+        self.assertEqual(client.put('/profile/privacy', json={'show_email': True}, headers=own).json(), {'show_email': True})
+        self.assertEqual(client.get('/profile/privacy', headers=own).json(), {'show_email': True})
+        self.assertEqual(client.get(f'/profiles/{owner}', headers=other).json()['email'], 'private@example.test')
+        self.assertNotIn('email', client.get(f'/profiles/{peer}', headers=own).json())
+        client.put('/profile/privacy', json={'show_email': False}, headers=own)
+        self.assertNotIn('email', client.get(f'/profiles/{owner}', headers=other).json())

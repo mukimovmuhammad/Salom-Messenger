@@ -176,6 +176,7 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
                         if (index != 0) ProfileDivider()
                         InfoRow(label, value)
                     }
+                    if (email.isNotBlank()) { ProfileDivider(); EmailPrivacyRow(directory) }
                 }
             }
 

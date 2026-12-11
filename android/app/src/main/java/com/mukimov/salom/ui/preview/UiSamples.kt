@@ -178,7 +178,8 @@ internal fun SampleProfile(theme: Int = 1) {
                 PillButton("Тема", Modifier.weight(.9f), icon = "palette") {}
             }
             Spacer(Modifier.height(16.dp))
-            SalomCard { InfoRow("О себе", "Дизайнер, люблю горы ⛰"); ProfileDivider(); InfoRow("Email", "aliya@example.com") }
+            SalomCard { InfoRow("О себе", "Дизайнер, люблю горы ⛰"); ProfileDivider(); InfoRow("Email", "aliya@example.com")
+                ProfileDivider(); com.mukimov.salom.profile.EmailPrivacyToggle(true, enabled = true, failed = false) {} }
             Spacer(Modifier.height(12.dp))
             SalomCard {
                 ProfileAction("Тёмная тема", "moon", checked = dark, minHeight = 54, onClick = {}) {
@@ -257,6 +258,7 @@ internal fun SamplePeerProfile() {
         com.mukimov.salom.profile.PeerProfileContent(samplePeople[0].copy(username = "aliya"),
             about = "Дизайнер из Ташкента. Люблю горы и хороший кофе.", since = "12 марта 2025", online = true,
             onBack = {}, onMessage = {}, onCall = {}, onShare = {}, onPhoto = null,
+            email = "aliya@example.com",
             channel = { Box(Modifier.padding(top = 12.dp)) {
                 com.mukimov.salom.channels.MainChannelCard("Горы и кофе", 342, "") {}
             } })
