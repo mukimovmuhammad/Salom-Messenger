@@ -1,5 +1,6 @@
 package com.mukimov.salom.chats
 
+import com.mukimov.salom.data.visibleError
 import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.DirectoryException
 
@@ -43,7 +44,7 @@ internal fun SmartPeopleResults(context: Context, query: String, accounts: List<
             delay(200)
             remote = directory.search(query)
         } catch (exception: CancellationException) { throw exception }
-        catch (exception: DirectoryException) { remoteError = exception.message }
+        catch (exception: DirectoryException) { remoteError = exception.visibleError() }
         finally { searching = false }
     }
     LaunchedEffect(context) {

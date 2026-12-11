@@ -1,6 +1,8 @@
 package com.mukimov.salom.groups
 
-import com.mukimov.salom.conversation.AnimatedReactionLabel
+import com.mukimov.salom.data.visibleError
+import com.mukimov.salom.conversation.ReactionChips
+import com.mukimov.salom.conversation.ReactionPickerRow
 import com.mukimov.salom.data.DirectoryClient
 import com.mukimov.salom.data.GroupMessage
 import com.mukimov.salom.data.GroupSummary
@@ -89,7 +91,7 @@ internal fun GroupChatScreen(directory: DirectoryClient, group: GroupSummary, on
                 rows = messages
                 pinned = directory.groupPin(group.id)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message }
+            catch (failure: Exception) { error = failure.visibleError() }
             finally { loading = false }
         }
     }
@@ -114,7 +116,7 @@ internal fun GroupChatScreen(directory: DirectoryClient, group: GroupSummary, on
                 replyTo = null
                 directory.markGroupRead(group.id, sent.id)
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = failure.message }
+            catch (failure: Exception) { error = failure.visibleError() }
         }
     }
 
@@ -196,7 +198,7 @@ internal fun GroupChatScreen(directory: DirectoryClient, group: GroupSummary, on
 @Composable
 private fun GroupBubble(message: GroupMessage, directory: DirectoryClient, group: GroupSummary,
                         replyTo: () -> Unit, onEdit: (String) -> Unit, onDelete: () -> Unit,
-                        onReact: (String) -> Unit, onPin: () -> Unit) {
+                        onReact: (String?) -> Unit, onPin: () -> Unit) {
     val dark = SalomTheme.isDark
     val bubbleColor = if (message.mine) (if (dark) Color(0xFF383838) else Color(0xFFE8E8E8)) else (if (dark) Color(0xFF242424) else Color.White)
     var menu by remember { mutableStateOf(false) }
@@ -208,14 +210,14 @@ private fun GroupBubble(message: GroupMessage, directory: DirectoryClient, group
                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                     if (!message.mine) Text(message.senderName, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                     Text(message.text, fontSize = 14.sp, lineHeight = 19.sp)
-                    AnimatedReactionLabel(message.reactionCounts.entries.sortedBy { it.key }.joinToString(" ") { "${it.key} ${it.value}" },
-                        LocalContentColor.current, textModifier = Modifier.padding(top = 2.dp))
+                    ReactionChips(message.reactionCounts.filterValues { it > 0 }, message.myReaction, LocalContentColor.current,
+                        onClick = { menu = true })
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(16.dp)) {
                 DropdownMenuItem(text = { Text("Ответить") }, onClick = { menu = false; replyTo() })
-                DropdownMenuItem(text = { Text("Реакция ❤️") }, onClick = { menu = false; onReact("❤️") })
-                DropdownMenuItem(text = { Text("Реакция 🔥") }, onClick = { menu = false; onReact("🔥") })
+                Box(Modifier.width(300.dp)) { ReactionPickerRow(message.myReaction) { menu = false; onReact(it.takeUnless { it == message.myReaction }) } }
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 DropdownMenuItem(text = { Text("Закрепить") }, onClick = { menu = false; onPin() })
                 if (message.mine) {
                     DropdownMenuItem(text = { Text("Редактировать") }, onClick = { menu = false; onEdit(message.text) })

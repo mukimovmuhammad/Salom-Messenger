@@ -1,5 +1,6 @@
 package com.mukimov.salom.channels
 
+import com.mukimov.salom.data.visibleError
 import com.mukimov.salom.conversation.AttachmentBubble
 import com.mukimov.salom.conversation.AttachmentViewer
 import com.mukimov.salom.conversation.ChatGlyph
@@ -206,7 +207,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
             rows = (rows + payload.rows(key)).distinctBy { it.getString("id") }
             more = payload.optBoolean("has_more")
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (failure: Exception) { error = failure.message ?: "Не удалось загрузить каналы" }
+        catch (failure: Exception) { error = failure.visibleError("Не удалось загрузить каналы") }
         finally { loading = false }
     }
 
@@ -329,7 +330,11 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                                 data.getString("file_mime"), data.getLong("file_size"), kind = "channel")
                             val mine = data.optString("my_reaction").takeUnless { it.isBlank() || it == "null" }
                             val body = data.getString("body")
+                            val counts = data.optJSONObject("reaction_counts")?.let { tally ->
+                                tally.keys().asSequence().associateWith { tally.optInt(it) }.filterValues { it > 0 }
+                            } ?: emptyMap()
                             ChannelPostCard(body, data.optDouble("created"), liked = mine != null,
+                                reactionCounts = counts, myReaction = mine,
                                 likes = data.optInt("reactions"), comments = data.optInt("comments"), views = data.optInt("views"),
                                 attachment = file?.let { attached -> {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -374,45 +379,13 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
     reactionPost?.let { post ->
         val id = post.getString("id")
         val current = post.optString("my_reaction").let { if (it == "null") "" else it }
-        val counts = post.optJSONObject("reaction_counts")
-        val quick = remember(post) {
-            val top = counts?.let { tally ->
-                tally.keys().asSequence().sortedByDescending { tally.optInt(it) }
-                    .filter { tally.optInt(it) > 0 }.toList()
-            } ?: emptyList()
-            (top.take(5) + choices.filterNot { top.contains(it) }).distinct().take(6)
-        }
         fun pick(emoji: String) {
             reactionPost = null
             setReaction(id, if (emoji == current) null else emoji)
         }
         AlertDialog(onDismissRequest = { reactionPost = null }, title = { Text("Реакции") },
             text = {
-                Column {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        quick.forEach { emoji ->
-                            val selected = emoji == current
-                            TextButton(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                colors = ButtonDefaults.textButtonColors(containerColor =
-                                    if (selected) accent.copy(alpha = .26f) else Color.Transparent),
-                                onClick = { pick(emoji) }) { Text(emoji, fontSize = 22.sp) }
-                        }
-                    }
-                    LazyVerticalGrid(columns = GridCells.Adaptive(44.dp), modifier = Modifier.heightIn(max = 300.dp)) {
-                        itemsIndexed(choices) { index, emoji ->
-                            var shown by remember { mutableStateOf(false) }
-                            LaunchedEffect(Unit) { delay(16L * index); shown = true }
-                            AnimatedVisibility(visible = shown,
-                                enter = scaleIn(initialScale = .55f, animationSpec = spring(dampingRatio = .5f)) + fadeIn(tween(160))) {
-                                val selected = emoji == current
-                                TextButton(contentPadding = PaddingValues(2.dp),
-                                    colors = ButtonDefaults.textButtonColors(containerColor =
-                                        if (selected) accent.copy(alpha = .24f) else Color.Transparent),
-                                    onClick = { pick(emoji) }) { Text(emoji, fontSize = 24.sp) }
-                            }
-                        }
-                    }
-                }
+                com.mukimov.salom.conversation.ReactionPickerRow(current.ifEmpty { null }) { pick(it) }
             }, confirmButton = { TextButton(onClick = { reactionPost = null }) { Text("Закрыть") } })
     }
 

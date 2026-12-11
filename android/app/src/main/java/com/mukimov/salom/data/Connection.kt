@@ -74,3 +74,7 @@ internal object Connection {
 
 /** Ошибка из-за сети или недоступного сервера (а не из-за данных запроса). */
 internal val DirectoryException.isConnection: Boolean get() = network || status >= 500
+
+/** Текст ошибки для экрана. Ошибки связи не показываем красным — для них есть «Соединение…». */
+internal fun Throwable.visibleError(fallback: String? = null): String? =
+    if (this is DirectoryException && isConnection) null else message ?: fallback

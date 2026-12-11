@@ -116,6 +116,14 @@ internal fun SampleConversation() {
     }
 }
 
+/** Экран входа: кубики, «Салом», Google, почта, карточки и подпись. */
+@Composable
+internal fun SampleAuth() {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 28.dp, vertical = 46.dp)) {
+        com.mukimov.salom.auth.AuthWelcome(binding = false, busy = false, onGoogle = {}, onEmail = {})
+    }
+}
+
 /** Меню реакций: крупные смайлики в карточке, выбранный — в синем кольце. */
 @Composable
 internal fun SampleReactionPicker() {
@@ -299,7 +307,8 @@ internal fun SampleChannel() {
             onSubscribe = {}, onNotify = {}, onWrite = {}, onShare = {}, onAvatar = {}, onBanner = {}, isMain = true)
         com.mukimov.salom.channels.ChannelPostCard("Вышла версия 0.20.12: новый экран «Поделиться профилем» и аккуратные каналы.",
             1_765_370_000.0, liked = true, likes = 48, comments = 12, views = 1530,
-            attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = null)
+            attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = null,
+            reactionCounts = mapOf("❤️" to 31, "🔥" to 12, "👍" to 5), myReaction = "❤️")
         com.mukimov.salom.channels.ChannelPostCard("Инструкция по переносу чатов на новый телефон — в файле.",
             1_765_280_000.0, liked = false, likes = 7, comments = 0, views = 640,
             attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = {})

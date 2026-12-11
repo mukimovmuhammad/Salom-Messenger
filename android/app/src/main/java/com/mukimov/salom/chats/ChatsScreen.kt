@@ -1,5 +1,6 @@
 package com.mukimov.salom.chats
 
+import com.mukimov.salom.data.visibleError
 import com.mukimov.salom.ui.components.rememberConnecting
 import com.mukimov.salom.ui.theme.SalomTheme
 import com.mukimov.salom.AvatarDefault
@@ -103,7 +104,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                     inboxError = null
                 }
                 catch (exception: CancellationException) { throw exception }
-                catch (exception: DirectoryException) { inboxError = exception.message }
+                catch (exception: DirectoryException) { inboxError = exception.visibleError() }
                 delay(3000)
             }
         }

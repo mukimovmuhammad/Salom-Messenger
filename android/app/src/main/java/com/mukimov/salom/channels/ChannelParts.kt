@@ -197,6 +197,7 @@ internal fun ChannelPostCard(
     body: String, created: Double, liked: Boolean, likes: Int, comments: Int, views: Int,
     attachment: (@Composable () -> Unit)?, onLike: () -> Unit, onReactions: () -> Unit,
     onComments: () -> Unit, onShare: () -> Unit, onDownload: (() -> Unit)?,
+    reactionCounts: Map<String, Int> = emptyMap(), myReaction: String? = null,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     SalomCard {
@@ -205,6 +206,8 @@ internal fun ChannelPostCard(
             if (body.isNotBlank()) Text(linkedMessage(body), style = SalomTheme.type.body)
             attachment?.invoke()
             Text(postTime(created), style = SalomTheme.type.caption, color = muted)
+            if (reactionCounts.isNotEmpty()) com.mukimov.salom.conversation.ReactionChips(reactionCounts, myReaction,
+                MaterialTheme.colorScheme.onSurface, onClick = onReactions)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.sm, vertical = SalomSpace.xs),
             verticalAlignment = Alignment.CenterVertically) {
