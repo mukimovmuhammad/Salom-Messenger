@@ -147,6 +147,8 @@ data class SalomType(
     val micro: TextStyle = TextStyle(fontSize = 10.sp, lineHeight = 12.sp),
     val meta: TextStyle = TextStyle(fontSize = 9.sp, lineHeight = 11.sp),
     val emoji: TextStyle = TextStyle(fontSize = 44.sp, lineHeight = 55.sp),
+    val reaction: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 19.sp),       // смайлик в капсуле под сообщением
+    val reactionLarge: TextStyle = TextStyle(fontSize = 26.sp, lineHeight = 32.sp),  // смайлик в меню реакций
 )
 
 /** Радиусы скругления. */

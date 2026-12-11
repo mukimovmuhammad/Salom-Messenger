@@ -1,6 +1,7 @@
 package com.mukimov.salom
 
 import com.mukimov.salom.ui.preview.SampleChannel
+import com.mukimov.salom.ui.preview.SampleReactionPicker
 import com.mukimov.salom.ui.preview.SampleChannelCatalog
 import com.mukimov.salom.ui.preview.SampleBottomBars
 import com.mukimov.salom.ui.preview.SampleComposer
@@ -49,6 +50,8 @@ class UiScreenshotTest {
     @Test fun peerProfileDark() = shot("peer-profile", true) { SamplePeerProfile() }
     @Test fun shareProfileLight() = shot("share-profile", false) { SampleShareProfile() }
     @Test fun shareProfileDark() = shot("share-profile", true) { SampleShareProfile() }
+    @Test fun reactionPickerLight() = shot("reaction-picker", false) { SampleReactionPicker() }
+    @Test fun reactionPickerDark() = shot("reaction-picker", true) { SampleReactionPicker() }
     @Test fun channelLight() = shot("channel", false) { SampleChannel() }
     @Test fun channelDark() = shot("channel", true) { SampleChannel() }
     @Test fun conversationLight() = shot("conversation", false) { SampleConversation() }

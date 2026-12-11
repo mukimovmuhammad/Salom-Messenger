@@ -72,8 +72,9 @@ private val samplePeople = listOf(
 )
 
 private val sampleMessages = listOf(
-    Message("Салом! Как дела?", mine = false, time = "09:41"),
-    Message("Привет! Всё отлично, работаю над новым дизайном 🙂", mine = true, time = "09:42", receipt = "read"),
+    Message("Салом! Как дела?", mine = false, time = "09:41", myReaction = "❤️"),
+    Message("Привет! Всё отлично, работаю над новым дизайном 🙂", mine = true, time = "09:42", receipt = "read",
+        myReaction = "🔥", peerReaction = "🔥"),
     Message("Покажешь скриншоты? Хочу посмотреть, как выглядит новый список чатов и пузыри сообщений.", mine = false, time = "09:43"),
     Message("Конечно, вот ссылка: https://mukimov.site", mine = true, time = "09:44", receipt = "delivered",
         replyToId = 3, replyAuthor = "Алия Каримова", replyPreview = "Покажешь скриншоты?"),
@@ -111,6 +112,17 @@ internal fun SampleConversation() {
                 ChatMessage(message, bubbleWidth, media = null, player = null,
                     grouped = newer != null && newer.mine == message.mine, peerName = "Алия Каримова")
             }
+        }
+    }
+}
+
+/** Меню реакций: крупные смайлики в карточке, выбранный — в синем кольце. */
+@Composable
+internal fun SampleReactionPicker() {
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+        Box(Modifier.width(288.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 6.dp)) {
+            com.mukimov.salom.conversation.ReactionPickerRow("❤️") {}
         }
     }
 }

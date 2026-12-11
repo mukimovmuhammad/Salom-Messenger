@@ -30,11 +30,6 @@ import androidx.compose.ui.unit.sp
 
 internal enum class MessageMenuMode { REACTIONS, ACTIONS }
 
-private val chatReactions = linkedMapOf(
-    "👍" to "Нравится", "❤️" to "Сердце", "😂" to "Смех", "😮" to "Удивление",
-    "😢" to "Грусть", "🔥" to "Огонь"
-)
-
 @Composable
 internal fun MessageActionsMenu(
     mode: MessageMenuMode?,
@@ -55,19 +50,7 @@ internal fun MessageActionsMenu(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         if (onReact != null) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.Center) {
-                chatReactions.forEach { (emoji, label) ->
-                    val selected = emoji == currentReaction
-                    Box(
-                        Modifier.size(46.dp).clip(CircleShape)
-                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                            .selectable(selected = selected, role = Role.Button, onClick = { onReact(emoji) })
-                            .semantics { contentDescription = if (selected) "Убрать реакцию «$label»" else label },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(emoji, fontSize = 21.sp) }
-                }
-            }
+            ReactionPickerRow(currentReaction, onReact)
         }
         if (mode == MessageMenuMode.ACTIONS) {
             if (onReact != null) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

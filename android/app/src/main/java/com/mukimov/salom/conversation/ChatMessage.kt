@@ -61,8 +61,6 @@ internal fun ChatMessage(
     val textColor = if (message.mine) salom.onBubbleOut else salom.onBubbleIn
     val bubbleColor = if (message.mine) salom.bubbleOut else salom.bubbleIn
     val reactions = listOfNotNull(message.myReaction, message.peerReaction).groupingBy { it }.eachCount()
-    val reactionLabel = reactions.entries.joinToString("   ") { (emoji, count) -> "$emoji $count" }
-    val reactionClick = if (onReact != null) Modifier.clickable(onClickLabel = "Поставить реакцию", onClick = onReact) else Modifier
     val album = message.attachment?.takeIf { it.extraPhotos.isNotEmpty() }?.photos.orEmpty()
     val photo = message.attachment?.previewKind() == PreviewKind.PHOTO
     val videoNote = message.attachment?.isVideoNote == true
@@ -82,9 +80,8 @@ internal fun ChatMessage(
         if (emoji) Column(actions, horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
             Text(message.text, style = type.emoji, modifier = Modifier.padding(horizontal = 6.dp))
             if (message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.clip(RoundedCornerShape(SalomRadius.sm)).background(salom.emojiMetaBackground).padding(horizontal = 5.dp, vertical = 1.dp))
-            AnimatedReactionLabel(reactionLabel, textColor,
-                modifier = if (reactionLabel.isNotEmpty()) reactionClick else Modifier,
-                textModifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+            ReactionChips(reactions, message.myReaction, MaterialTheme.colorScheme.onSurface,
+                Modifier.padding(horizontal = 6.dp), onClick = onReact)
             actionsMenu()
         } else Column(Modifier.widthIn(max = maxWidth).clip(SalomShapes.bubble(message.mine)).background(if (videoNote) Color.Transparent else bubbleColor).then(actions)
             .padding(horizontal = if (photo || videoNote) 0.dp else SalomSpace.bubbleH, vertical = if (photo || videoNote) 0.dp else SalomSpace.bubbleV)) {
@@ -147,9 +144,10 @@ internal fun ChatMessage(
             }
             if (message.edited) Text("изменено",fontSize=9.sp,fontStyle=androidx.compose.ui.text.font.FontStyle.Italic,color=textColor.copy(alpha=.6f),modifier=Modifier.align(Alignment.End).padding(top=1.dp))
             val showReactionAction = onReact != null && (attachment != null || message.locationId != null)
-            AnimatedReactionLabel(reactionLabel.ifEmpty { if (showReactionAction) "☺ +" else "" }, textColor,
-                modifier = if (showReactionAction || reactionLabel.isNotEmpty()) reactionClick else Modifier,
-                textModifier = Modifier.padding(horizontal = if (photo) 10.dp else 3.dp, vertical = 4.dp))
+            ReactionChips(reactions, message.myReaction, textColor,
+                Modifier.padding(start = if (photo) 10.dp else 0.dp, end = if (photo) 10.dp else 0.dp,
+                    bottom = if (photo) 6.dp else 0.dp),
+                addHint = showReactionAction, onClick = onReact)
             actionsMenu()
         }
     }
