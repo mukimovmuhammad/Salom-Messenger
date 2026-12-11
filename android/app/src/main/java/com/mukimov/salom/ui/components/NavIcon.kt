@@ -15,6 +15,11 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun NavIcon(index: Int, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
+    // «Чаты» и «Настройки» — SVG-иконки владельца.
+    when (index) {
+        0 -> return SalomSvgIcon("chats", color, modifier)
+        2 -> return SalomSvgIcon("settings", color, modifier)
+    }
     Canvas(modifier) {
         val w = size.width; val h = size.height; val stroke = Stroke(width = w * .075f)
         when (index) {

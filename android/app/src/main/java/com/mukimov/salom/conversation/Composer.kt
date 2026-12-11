@@ -171,6 +171,7 @@ internal fun ComposerActionButton(action: String, waiting: Boolean, gesture: Mod
                 (fadeOut(tween(90)) + scaleOut(targetScale = .65f, animationSpec = tween(100)))
         }, label = "microphone-send") { mode ->
             if (mode == "busy") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.onAccent)
+            else if (mode == "video") com.mukimov.salom.ui.components.SalomSvgIcon("video-note", colors.onAccent, Modifier.size(22.dp))
             else ChatGlyph(if (mode == "holding") "mic" else mode, colors.onAccent)
         }
     }

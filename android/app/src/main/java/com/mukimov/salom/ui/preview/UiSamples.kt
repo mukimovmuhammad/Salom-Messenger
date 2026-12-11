@@ -143,6 +143,7 @@ internal fun SampleComposer() {
     }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp)) {
         line("", "mic")
+        line("", "video")
         Spacer(Modifier.height(16.dp))
         ComposerQuoteBar("Ответ Алия Каримова", "Покажешь скриншоты?", bubble) {}
         line("Конечно, сейчас пришлю", "send")
