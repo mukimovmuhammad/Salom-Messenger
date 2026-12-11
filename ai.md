@@ -33,6 +33,7 @@
 - ОС: Ubuntu; Nginx обслуживает сайт (`/var/www/salom-site`) и `/salom/` загрузки (`/var/www/salom`).
 - Публичные файлы: APK (universal + ARM64 + ARM32), `Setup.exe`, `version.json`, страница `index.html`.
 - Публикация релиза: скрипт `download-page/deploy.py` (запускается на сервере в `/tmp/salom-deploy`), делает бэкап в `/var/backups/`, проверяет SHA-256 и неизменность опубликованных файлов.
+- Серверная часть 0.20.15 (фото/баннер каналов, главный канал, `profile_privacy`) выложена 2026-12-11: заменены только `app.py` и `channels.py` в `/opt/salom-api/current/backend`; бэкап кода и `pg_dump` — `/var/backups/salom-api-20261211T070125Z`.
 - Деплой backend: официально через `ops/deploy.sh` (commit-based, wrapper `/usr/local/sbin/salom-deploy`), но на текущем хосте wrapper отсутствует — обновление файлов выполняется вручную с бэкапом и перезапуском службы.
 
 ## 4. Структура репозитория (кратко)
