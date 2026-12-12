@@ -136,7 +136,8 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
     var restart by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
-    val paused = holding || typing
+    var viewersOpen by remember { mutableStateOf(false) }
+    val paused = holding || typing || viewersOpen
     var likes by remember { mutableStateOf(mapOf<String, Boolean>()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -221,6 +222,7 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                         val own = person.owner.id == directory.ownId
                         val liked = likes[story.id] ?: story.liked
                         StoryActions(own, liked, modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
+                            views = story.views, onViews = { viewersOpen = true },
                             onTyping = { typing = it },
                             onSend = { text ->
                                 scope.launch {
@@ -244,6 +246,13 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                                 }
                             },
                             onShare = { shareStory(context, story.id, person.owner.name) })
+                        if (own) androidx.compose.animation.AnimatedVisibility(viewersOpen,
+                            Modifier.align(Alignment.BottomCenter),
+                            enter = androidx.compose.animation.slideInVertically { it },
+                            exit = androidx.compose.animation.slideOutVertically { it }) {
+                            androidx.activity.compose.BackHandler { viewersOpen = false }
+                            StoryViewersSheet(directory, story.id, onClose = { viewersOpen = false })
+                        }
                     }) {
                     photo?.let {
                         Image(it.asImageBitmap(), contentDescription = "История", Modifier.fillMaxSize(),
@@ -272,7 +281,11 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                                 onTap = { offset -> if (offset.x < size.width / 3f) previous() else next() })
                         }
                         .pointerInput(Unit) {
-                            detectVerticalDragGestures(onDragEnd = { if (drag > 120.dp.toPx()) onClose(); drag = 0f },
+                            detectVerticalDragGestures(onDragEnd = {
+                                // Вниз — закрыть; вверх по своей истории — кто посмотрел.
+                                if (drag > 120.dp.toPx()) onClose()
+                                else if (drag < -80.dp.toPx() && person.owner.id == directory.ownId) viewersOpen = true
+                                drag = 0f },
                                 onDragCancel = { drag = 0f }) { _, amount -> drag += amount }
                         })
                 }

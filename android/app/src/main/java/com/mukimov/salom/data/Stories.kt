@@ -59,6 +59,21 @@ internal suspend fun DirectoryClient.story(storyId: String): StoryPerson? = with
         owner.optString("avatar_url")), listOf(item), item.viewed)
 }
 
+/** Кто посмотрел историю (только для автора). */
+internal data class StoryView(val id: String, val name: String, val username: String, val avatarUrl: String,
+    val viewed: Double, val liked: Boolean)
+internal data class StoryViews(val views: Int, val likes: Int, val viewers: List<StoryView>)
+
+internal suspend fun DirectoryClient.storyViewers(storyId: String): StoryViews = withContext(Dispatchers.IO) {
+    val result = request("stories/$storyId/viewers")
+    val array = result.optJSONArray("viewers") ?: org.json.JSONArray()
+    StoryViews(result.optInt("views"), result.optInt("likes"), (0 until array.length()).map {
+        val item = array.getJSONObject(it)
+        StoryView(item.getString("id"), item.optString("name"), item.optString("username"), item.optString("avatar_url"),
+            item.optDouble("viewed"), item.optBoolean("liked"))
+    })
+}
+
 /** Лайк истории (повторный вызов с false — убрать). */
 internal suspend fun DirectoryClient.likeStory(storyId: String, liked: Boolean) = withContext(Dispatchers.IO) {
     request("stories/$storyId/like", JSONObject().put("liked", liked), "PUT"); Unit

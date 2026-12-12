@@ -4,6 +4,7 @@ import com.mukimov.salom.ui.preview.SampleChannel
 import com.mukimov.salom.ui.preview.SampleReactionPicker
 import com.mukimov.salom.ui.preview.SampleAuth
 import com.mukimov.salom.ui.preview.SampleStory
+import com.mukimov.salom.ui.preview.SampleStoryViewers
 import com.mukimov.salom.ui.preview.SampleStoriesOpen
 import com.mukimov.salom.ui.preview.SampleChannelCatalog
 import com.mukimov.salom.ui.preview.SampleBottomBars
@@ -57,6 +58,8 @@ class UiScreenshotTest {
     @Test fun storiesOpenDark() = shot("stories-open", true) { SampleStoriesOpen() }
     @Test fun storyLight() = shot("story", false) { SampleStory() }
     @Test fun storyDark() = shot("story", true) { SampleStory() }
+    @Test fun storyViewersLight() = shot("story-viewers", false) { SampleStoryViewers() }
+    @Test fun storyViewersDark() = shot("story-viewers", true) { SampleStoryViewers() }
     @Test fun authLight() = shot("auth", false) { SampleAuth() }
     @Test fun authDark() = shot("auth", true) { SampleAuth() }
     @Test fun reactionPickerLight() = shot("reaction-picker", false) { SampleReactionPicker() }

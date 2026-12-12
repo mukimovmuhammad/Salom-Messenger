@@ -154,6 +154,29 @@ internal fun SampleStory() {
     }
 }
 
+/** Своя история: снизу «глаз» с числом, свайп вверх — шторка «кто посмотрел». */
+@Composable
+internal fun SampleStoryViewers() {
+    val now = System.currentTimeMillis() / 1000.0
+    val items = listOf(com.mukimov.salom.data.StoryItem("own", "photo", "image/jpeg", 3000, now - 3000, now + 3600,
+        viewed = true, liked = false, views = 4, likes = 2))
+    fun view(id: String, name: String, user: String, ago: Int, liked: Boolean) =
+        com.mukimov.salom.data.StoryView(id, name, user, "", now - ago, liked)
+    val data = com.mukimov.salom.data.StoryViews(4, 2, listOf(
+        view("a", "Алия Каримова", "aliya", 60, true), view("b", "Тимур Ахмедов", "timur", 420, true),
+        view("c", "Дилноза", "dilnoza", 1500, false), view("d", "Рустам", "", 4000, false)))
+    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        com.mukimov.salom.stories.StoryFrame(com.mukimov.salom.data.StoryOwner("me", "Мухаммад", "mukimov", ""),
+            items, 0, .6f, now, onClose = {}, modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f),
+            bottom = {
+                com.mukimov.salom.stories.StoryViewersSheet(null, "own", onClose = {},
+                    Modifier.align(Alignment.BottomCenter), preview = data)
+            }) {
+            Box(Modifier.fillMaxSize().background(SalomTheme.colors.accent.copy(alpha = .35f)))
+        }
+    }
+}
+
 /** Экран входа: кубики, «Салом», Google, почта, карточки и подпись. */
 @Composable
 internal fun SampleAuth() {

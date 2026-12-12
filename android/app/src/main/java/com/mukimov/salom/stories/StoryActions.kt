@@ -45,7 +45,7 @@ internal fun shareStory(context: Context, storyId: String, ownerName: String) {
 @Composable
 internal fun StoryActions(
     own: Boolean, liked: Boolean, onSend: (String) -> Unit, onLike: () -> Unit, onShare: () -> Unit,
-    onTyping: (Boolean) -> Unit, modifier: Modifier = Modifier,
+    onTyping: (Boolean) -> Unit, modifier: Modifier = Modifier, views: Int = 0, onViews: () -> Unit = {},
 ) {
     var text by remember { mutableStateOf("") }
     Row(modifier.fillMaxWidth().padding(horizontal = SalomSpace.md, vertical = SalomSpace.md),
@@ -63,7 +63,15 @@ internal fun StoryActions(
             if (text.isNotBlank()) RoundAction("Отправить ответ", { onSend(text); text = "" }) {
                 SalomSvgIcon("send", Color.White, Modifier.size(24.dp))
             } else LikeAction(liked, onLike)
-        } else Spacer(Modifier.weight(1f))
+        } else {
+            // Своя история: «глаз» с числом просмотров открывает список (то же, что свайп вверх).
+            Row(Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClickLabel = "Кто посмотрел", onClick = onViews)
+                .padding(horizontal = SalomSpace.md, vertical = SalomSpace.sm), verticalAlignment = Alignment.CenterVertically) {
+                ChannelIcon("eye", Color.White, Modifier.size(22.dp))
+                Text("$views", Modifier.padding(start = SalomSpace.xs), style = SalomTheme.type.subtitle, color = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+        }
         RoundAction("Поделиться ссылкой", onShare) { ChannelIcon("share", Color.White, Modifier.size(24.dp)) }
     }
 }
