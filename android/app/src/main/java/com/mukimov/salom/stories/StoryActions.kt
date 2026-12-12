@@ -46,6 +46,7 @@ internal fun shareStory(context: Context, storyId: String, ownerName: String) {
 internal fun StoryActions(
     own: Boolean, liked: Boolean, onSend: (String) -> Unit, onLike: () -> Unit, onShare: () -> Unit,
     onTyping: (Boolean) -> Unit, modifier: Modifier = Modifier, views: Int = 0, onViews: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     var text by remember { mutableStateOf("") }
     Row(modifier.fillMaxWidth().padding(horizontal = SalomSpace.md, vertical = SalomSpace.md),
@@ -71,6 +72,7 @@ internal fun StoryActions(
                 Text("$views", Modifier.padding(start = SalomSpace.xs), style = SalomTheme.type.subtitle, color = Color.White)
             }
             Spacer(Modifier.weight(1f))
+            RoundAction("Удалить историю", onDelete) { ChannelIcon("trash", Color.White, Modifier.size(24.dp)) }
         }
         RoundAction("Поделиться ссылкой", onShare) { ChannelIcon("share", Color.White, Modifier.size(24.dp)) }
     }

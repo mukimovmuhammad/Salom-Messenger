@@ -74,6 +74,11 @@ internal suspend fun DirectoryClient.storyViewers(storyId: String): StoryViews =
     })
 }
 
+/** Удалить свою историю. */
+internal suspend fun DirectoryClient.deleteStory(storyId: String) = withContext(Dispatchers.IO) {
+    request("stories/$storyId", null, "DELETE"); Unit
+}
+
 /** Лайк истории (повторный вызов с false — убрать). */
 internal suspend fun DirectoryClient.likeStory(storyId: String, liked: Boolean) = withContext(Dispatchers.IO) {
     request("stories/$storyId/like", JSONObject().put("liked", liked), "PUT"); Unit

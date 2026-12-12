@@ -117,6 +117,9 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
     }
     var inboxError by remember { mutableStateOf<String?>(null) }
     var viewingStories by remember { mutableStateOf<String?>(null) }
+    var composingStory by remember { mutableStateOf<android.net.Uri?>(null) }
+    val pickStory = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) composingStory = uri }
     var storiesOpen by rememberSaveable { mutableStateOf(false) }
     // Свайп вниз в начале списка раскрывает истории, прокрутка вверх — сворачивает.
     val storiesGesture = remember {
@@ -184,8 +187,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 // Каждый раз при раскрытии аватарки вырастают из маленьких до своего размера.
                 val grow = remember { Animatable(.45f) }
                 LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = .7f, stiffness = Spring.StiffnessMediumLow)) }
-                // Добавление истории — группа 6; пока «+» ничего не открывает.
-                StoriesRow(me, directory.ownId, StoryFeed.people, onAdd = {},
+                StoriesRow(me, directory.ownId, StoryFeed.people, onAdd = { pickStory.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                     onOpen = { owner -> viewingStories = owner }, grow = grow.value)
             }
             CompactSearch(search, { search = it }, "Имя, username или номер")
@@ -232,6 +234,9 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
         }
         FloatingActionButton(onClick = onNew, containerColor = SalomTheme.colors.accent, contentColor = SalomTheme.colors.onAccent, shape = RoundedCornerShape(16.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp).size(48.dp)
             .semantics { contentDescription = "Контакты" }) { NavIcon(1, SalomTheme.colors.onAccent) }
+    }
+    composingStory?.let { uri ->
+        com.mukimov.salom.stories.StoryComposer(directory, uri) { composingStory = null }
     }
     viewingStories?.let { owner ->
         com.mukimov.salom.stories.StoryViewer(directory, StoryFeed.people, owner) { viewingStories = null }

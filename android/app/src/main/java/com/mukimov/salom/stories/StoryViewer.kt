@@ -42,7 +42,9 @@ import com.mukimov.salom.data.StoryItem
 import com.mukimov.salom.data.StoryOwner
 import com.mukimov.salom.data.StoryPerson
 import com.mukimov.salom.data.StoryRing
+import com.mukimov.salom.data.deleteStory
 import com.mukimov.salom.data.likeStory
+import com.mukimov.salom.data.stories
 import com.mukimov.salom.data.markStoryViewed
 import com.mukimov.salom.data.story
 import com.mukimov.salom.ui.components.Avatar
@@ -100,6 +102,11 @@ internal fun StoryFrame(
 ) {
     Box(modifier.clip(RoundedCornerShape(SalomSpace.md)).background(Color.Black)) {
         media()
+        // Лёгкое затемнение сверху и снизу: белые полоски, имя и кнопки видны и на светлом фото.
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(120.dp)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = .45f), Color.Transparent))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .45f)))))
         Column(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.sm, vertical = SalomSpace.sm),
             verticalArrangement = Arrangement.spacedBy(SalomSpace.sm)) {
             StoryProgressBars(items.size, index, progress)
@@ -137,7 +144,8 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
     var holding by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     var viewersOpen by remember { mutableStateOf(false) }
-    val paused = holding || typing || viewersOpen
+    var deleting by remember { mutableStateOf<String?>(null) }
+    val paused = holding || typing || viewersOpen || deleting != null
     var likes by remember { mutableStateOf(mapOf<String, Boolean>()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,7 +230,7 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                         val own = person.owner.id == directory.ownId
                         val liked = likes[story.id] ?: story.liked
                         StoryActions(own, liked, modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
-                            views = story.views, onViews = { viewersOpen = true },
+                            views = story.views, onViews = { viewersOpen = true }, onDelete = { deleting = story.id },
                             onTyping = { typing = it },
                             onSend = { text ->
                                 scope.launch {
@@ -253,6 +261,25 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                             androidx.activity.compose.BackHandler { viewersOpen = false }
                             StoryViewersSheet(directory, story.id, onClose = { viewersOpen = false })
                         }
+                        if (deleting == story.id) androidx.compose.material3.AlertDialog(onDismissRequest = { deleting = null },
+                            title = { Text("Удалить историю?") },
+                            text = { Text("Её больше никто не увидит.") },
+                            confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                                val id = story.id
+                                scope.launch {
+                                    try {
+                                        directory.deleteStory(id)
+                                        storyFile(context, id).delete()
+                                        runCatching { StoryFeed.update(directory.stories()) }
+                                        onClose()
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) {
+                                        deleting = null
+                                        android.widget.Toast.makeText(context, "Не удалось удалить историю", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }) { Text("Удалить", color = SalomTheme.colors.danger) } },
+                            dismissButton = { androidx.compose.material3.TextButton(onClick = { deleting = null }) { Text("Отмена") } })
                     }) {
                     photo?.let {
                         Image(it.asImageBitmap(), contentDescription = "История", Modifier.fillMaxSize(),

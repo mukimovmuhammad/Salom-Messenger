@@ -501,6 +501,32 @@ internal class DirectoryClient(context: Context) {
             })
         }
 
+    /** Загрузка своей истории: фото JPEG или видео MP4 (до 40 МБ, до 120 с). */
+    internal suspend fun uploadStory(storyId: String, kind: String, durationMs: Long, mime: String, file: java.io.File,
+        progress: (Float) -> Unit = {}) {
+        val size = file.length()
+        if (size <= 0) throw DirectoryException("Файл истории пустой")
+        val body = object : okhttp3.RequestBody() {
+            override fun contentType() = mime.toMediaTypeOrNull()
+            override fun contentLength() = size
+            override fun writeTo(sink: okio.BufferedSink) {
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                        total += count
+                        progress(total.toFloat() / size)
+                    }
+                }
+            }
+        }
+        val request = mediaRequest("stories?story_id=$storyId&kind=$kind&duration_ms=$durationMs").post(body).build()
+        transfer(request, "Не удалось опубликовать историю. Проверь интернет и повтори") { }
+    }
+
     internal suspend fun uploadAttachment(peer: String, attachment: Attachment, file: java.io.File, progress: (Float) -> Unit = {}): Attachment {
         val size = file.length()
         if (size <= 0 || size != attachment.size) throw DirectoryException("Локальный файл недоступен")
