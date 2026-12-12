@@ -35,7 +35,7 @@ internal data class Attachment(val id: String, val name: String, val mime: Strin
         fun parsePhotos(array: org.json.JSONArray?): List<Attachment> = array?.let { (0 until minOf(it.length(), 12)).mapNotNull { index -> it.optJSONObject(index)?.let(::from) } }.orEmpty()
     }
 }
-internal class MediaFiles(private val context: Context, private val directory: DirectoryClient) {
+internal class MediaFiles(private val context: Context, internal val directory: DirectoryClient) {
     private val photos = SalomPhotos(context)
 
     suspend fun savePhoto(attachment: Attachment) = photos.saveChat(attachment, file(attachment), automatic = false)

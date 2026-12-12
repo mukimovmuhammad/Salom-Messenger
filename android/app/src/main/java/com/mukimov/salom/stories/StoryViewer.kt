@@ -42,7 +42,9 @@ import com.mukimov.salom.data.StoryItem
 import com.mukimov.salom.data.StoryOwner
 import com.mukimov.salom.data.StoryPerson
 import com.mukimov.salom.data.StoryRing
+import com.mukimov.salom.data.likeStory
 import com.mukimov.salom.data.markStoryViewed
+import com.mukimov.salom.data.story
 import com.mukimov.salom.ui.components.Avatar
 import com.mukimov.salom.ui.theme.SalomSpace
 import com.mukimov.salom.ui.theme.SalomTheme
@@ -93,7 +95,8 @@ internal fun StoryHeader(owner: StoryOwner, created: Double, nowSeconds: Double,
 @Composable
 internal fun StoryFrame(
     owner: StoryOwner, items: List<StoryItem>, index: Int, progress: Float, nowSeconds: Double,
-    onClose: () -> Unit, modifier: Modifier = Modifier, media: @Composable BoxScope.() -> Unit,
+    onClose: () -> Unit, modifier: Modifier = Modifier, bottom: @Composable BoxScope.() -> Unit = {},
+    media: @Composable BoxScope.() -> Unit,
 ) {
     Box(modifier.clip(RoundedCornerShape(SalomSpace.md)).background(Color.Black)) {
         media()
@@ -102,11 +105,12 @@ internal fun StoryFrame(
             StoryProgressBars(items.size, index, progress)
             StoryHeader(owner, items[index].created, nowSeconds, onClose)
         }
+        bottom()
     }
 }
 
 /** Где на телефоне лежат скачанные истории (кэш, удаляется системой). */
-private fun storyFile(context: android.content.Context, id: String) =
+internal fun storyFile(context: android.content.Context, id: String) =
     File(context.cacheDir, "stories").apply { mkdirs() }.let { File(it, id) }
 
 private fun decodePhoto(file: File): Bitmap? {
@@ -130,7 +134,10 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
     var personIndex by remember { mutableIntStateOf(queue.indexOfFirst { it.owner.id == startOwnerId }.coerceAtLeast(0)) }
     var storyIndex by remember { mutableIntStateOf(firstUnseen(queue[personIndex])) }
     var restart by remember { mutableIntStateOf(0) }
-    var paused by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    val paused = holding || typing
+    var likes by remember { mutableStateOf(mapOf<String, Boolean>()) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -210,16 +217,34 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
 
                 var drag by remember { mutableFloatStateOf(0f) }
                 StoryFrame(person.owner, person.stories, storyIndex, progress, now, onClose,
-                    Modifier.width(width).height(width * 16f / 9f)
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onPress = { paused = true; tryAwaitRelease(); paused = false },
-                                onTap = { offset -> if (offset.x < size.width / 3f) previous() else next() })
-                        }
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(onDragEnd = { if (drag > 120.dp.toPx()) onClose(); drag = 0f },
-                                onDragCancel = { drag = 0f }) { _, amount -> drag += amount }
-                        }) {
+                    Modifier.width(width).height(width * 16f / 9f), bottom = {
+                        val own = person.owner.id == directory.ownId
+                        val liked = likes[story.id] ?: story.liked
+                        StoryActions(own, liked, modifier = Modifier.align(Alignment.BottomCenter).imePadding(),
+                            onTyping = { typing = it },
+                            onSend = { text ->
+                                scope.launch {
+                                    try {
+                                        directory.sendMessage(person.owner.id, StoryLinks.reply(story.id, text), java.util.UUID.randomUUID().toString())
+                                        android.widget.Toast.makeText(context, "Ответ отправлен в личку", android.widget.Toast.LENGTH_SHORT).show()
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) {
+                                        android.widget.Toast.makeText(context, "Не удалось отправить ответ", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            onLike = {
+                                val value = !liked
+                                likes = likes + (story.id to value)
+                                StoryFeed.setLiked(story.id, value)
+                                scope.launch {
+                                    try { directory.likeStory(story.id, value) }
+                                    catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) { likes = likes + (story.id to !value); StoryFeed.setLiked(story.id, !value) }
+                                }
+                            },
+                            onShare = { shareStory(context, story.id, person.owner.name) })
+                    }) {
                     photo?.let {
                         Image(it.asImageBitmap(), contentDescription = "История", Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop)
@@ -239,8 +264,36 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                         color = Color.White, strokeWidth = 2.dp)
                     error?.let { Text(it, Modifier.align(Alignment.Center).padding(SalomSpace.xl),
                         style = SalomTheme.type.body, color = Color.White) }
+                    // Прозрачный слой касаний: поверх картинки, но под шапкой и полем ответа.
+                    Box(Modifier.fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onPress = { holding = true; tryAwaitRelease(); holding = false },
+                                onTap = { offset -> if (offset.x < size.width / 3f) previous() else next() })
+                        }
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(onDragEnd = { if (drag > 120.dp.toPx()) onClose(); drag = 0f },
+                                onDragCancel = { drag = 0f }) { _, amount -> drag += amount }
+                        })
                 }
             }
         }
     }
+}
+
+/** История по ссылке: грузим её; если истекла — короткое сообщение. */
+@Composable
+internal fun StoryLinkViewer(directory: DirectoryClient, storyId: String, onClose: () -> Unit) {
+    var person by remember(storyId) { mutableStateOf<StoryPerson?>(null) }
+    var missing by remember(storyId) { mutableStateOf(false) }
+    LaunchedEffect(storyId) {
+        try { person = directory.story(storyId) ?: run { missing = true; null } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { missing = true }
+    }
+    person?.let { StoryViewer(directory, listOf(it), it.owner.id, onClose) }
+    if (missing) androidx.compose.material3.AlertDialog(onDismissRequest = onClose,
+        title = { Text("История недоступна") },
+        text = { Text("Истории живут 24 часа. Эту уже удалили или срок вышел.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { Text("Понятно") } })
 }

@@ -429,7 +429,7 @@ internal class DirectoryClient(context: Context) {
     suspend fun conversations(): List<ConversationPreview> = withContext(Dispatchers.IO) {
         syncLocal()
         val array = request("conversations").getJSONArray("conversations")
-        (0 until array.length()).map { val item = array.getJSONObject(it); ConversationPreview(account(item.getJSONObject("profile")), item.getString("last_text"), item.optInt("unread_count").coerceAtLeast(0), item.optDouble("last_message_at", 0.0).toLong()) }
+        (0 until array.length()).map { val item = array.getJSONObject(it); ConversationPreview(account(item.getJSONObject("profile")), com.mukimov.salom.stories.StoryLinks.preview(item.getString("last_text")), item.optInt("unread_count").coerceAtLeast(0), item.optDouble("last_message_at", 0.0).toLong()) }
     }
 
     suspend fun registerPush(pushToken: String, enabled: Boolean) = withContext(Dispatchers.IO) {

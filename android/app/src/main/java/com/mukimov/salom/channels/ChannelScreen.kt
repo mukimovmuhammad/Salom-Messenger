@@ -93,8 +93,6 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    var choices by remember { mutableStateOf(listOf("👍", "❤️", "🔥")) }
-    var reactionPost by remember { mutableStateOf<JSONObject?>(null) }
     var writing by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -200,9 +198,6 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                     val filter = category.takeIf(String::isNotBlank)?.let { "&category=" + Uri.encode(it) }.orEmpty()
                     directory.channel("channels?mine=$mine&offset=$offset&q=" + Uri.encode(query) + filter) to "channels"
                 }
-            }
-            payload.optJSONArray("reaction_choices")?.let { reactions ->
-                choices = List(reactions.length().coerceAtMost(40)) { reactions.getString(it) }
             }
             rows = (rows + payload.rows(key)).distinctBy { it.getString("id") }
             more = payload.optBoolean("has_more")
@@ -330,11 +325,7 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                                 data.getString("file_mime"), data.getLong("file_size"), kind = "channel")
                             val mine = data.optString("my_reaction").takeUnless { it.isBlank() || it == "null" }
                             val body = data.getString("body")
-                            val counts = data.optJSONObject("reaction_counts")?.let { tally ->
-                                tally.keys().asSequence().associateWith { tally.optInt(it) }.filterValues { it > 0 }
-                            } ?: emptyMap()
                             ChannelPostCard(body, data.optDouble("created"), liked = mine != null,
-                                reactionCounts = counts, myReaction = mine,
                                 likes = data.optInt("reactions"), comments = data.optInt("comments"), views = data.optInt("views"),
                                 attachment = file?.let { attached -> {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -343,7 +334,6 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                                     }
                                 } },
                                 onLike = { if (!busy) setReaction(id, if (mine != null) null else "❤️") },
-                                onReactions = { if (!busy) reactionPost = data },
                                 onComments = { discussion = id; reload() },
                                 onShare = { share(listOfNotNull(body.takeIf(String::isNotBlank),
                                     "— канал «${channel?.optString("title").orEmpty()}» в SALOM").joinToString("\n\n")) },
@@ -374,19 +364,6 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("Прокомментировать") }
         }
-    }
-
-    reactionPost?.let { post ->
-        val id = post.getString("id")
-        val current = post.optString("my_reaction").let { if (it == "null") "" else it }
-        fun pick(emoji: String) {
-            reactionPost = null
-            setReaction(id, if (emoji == current) null else emoji)
-        }
-        AlertDialog(onDismissRequest = { reactionPost = null }, title = { Text("Реакции") },
-            text = {
-                com.mukimov.salom.conversation.ReactionPickerRow(current.ifEmpty { null }) { pick(it) }
-            }, confirmButton = { TextButton(onClick = { reactionPost = null }) { Text("Закрыть") } })
     }
 
     if (writing) {

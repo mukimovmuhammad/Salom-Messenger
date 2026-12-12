@@ -270,5 +270,9 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
             }
         }
     }
+    // История, открытая по ссылке https://mukimov.site/s/<id>.
+    if (signedIn) com.mukimov.salom.stories.StoryLinks.pending?.let { storyId ->
+        com.mukimov.salom.stories.StoryLinkViewer(directory, storyId) { com.mukimov.salom.stories.StoryLinks.pending = null }
+    }
   }
 }

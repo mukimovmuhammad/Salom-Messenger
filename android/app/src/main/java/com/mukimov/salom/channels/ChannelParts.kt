@@ -195,9 +195,8 @@ private fun PostAction(icon: String, label: String, count: Int?, tint: Color, fi
 @Composable
 internal fun ChannelPostCard(
     body: String, created: Double, liked: Boolean, likes: Int, comments: Int, views: Int,
-    attachment: (@Composable () -> Unit)?, onLike: () -> Unit, onReactions: () -> Unit,
+    attachment: (@Composable () -> Unit)?, onLike: () -> Unit,
     onComments: () -> Unit, onShare: () -> Unit, onDownload: (() -> Unit)?,
-    reactionCounts: Map<String, Int> = emptyMap(), myReaction: String? = null,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     SalomCard {
@@ -206,13 +205,11 @@ internal fun ChannelPostCard(
             if (body.isNotBlank()) Text(linkedMessage(body), style = SalomTheme.type.body)
             attachment?.invoke()
             Text(postTime(created), style = SalomTheme.type.caption, color = muted)
-            if (reactionCounts.isNotEmpty()) com.mukimov.salom.conversation.ReactionChips(reactionCounts, myReaction,
-                MaterialTheme.colorScheme.onSurface, onClick = onReactions)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.sm, vertical = SalomSpace.xs),
             verticalAlignment = Alignment.CenterVertically) {
             PostAction("heart", if (liked) "Убрать лайк" else "Нравится", likes,
-                if (liked) SalomTheme.colors.danger else muted, filled = liked, onLongClick = onReactions, onClick = onLike)
+                if (liked) SalomTheme.colors.danger else muted, filled = liked, onClick = onLike)
             PostAction("comment", "Комментарии", comments, muted, onClick = onComments)
             PostAction("share", "Поделиться", null, muted, onClick = onShare)
             if (onDownload != null) PostAction("download", "Скачать", null, muted, onClick = onDownload)

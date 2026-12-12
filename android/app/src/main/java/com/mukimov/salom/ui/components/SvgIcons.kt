@@ -37,6 +37,7 @@ private val svgIcons = mapOf(
         "M3 7l9 6.5L21 7")),
     "phone" to SvgIcon(1.6f, listOf(
         "M5 3.5h3l1.5 4-2 1.3a11 11 0 0 0 7.7 7.7l1.3-2 4 1.5v3a2 2 0 0 1-2 2A17 17 0 0 1 3 5.5a2 2 0 0 1 2-2Z")),
+    "send" to SvgIcon(1.6f, listOf("M21 3 10.5 13.5", "M21 3l-6.5 18-4-7.5L3 9.5 21 3Z")),
     "lock" to SvgIcon(1.6f, listOf(
         "M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19v-7a1.5 1.5 0 0 1 1.5-1.5Z",
         "M8 10.5V7.5a4 4 0 0 1 8 0v3")),

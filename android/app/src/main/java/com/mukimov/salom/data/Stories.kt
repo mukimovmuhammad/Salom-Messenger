@@ -48,6 +48,22 @@ internal suspend fun DirectoryClient.markStoryViewed(storyId: String) = withCont
     request("stories/$storyId/view", JSONObject(), "POST"); Unit
 }
 
+/** Одна история по ссылке: владелец и сама история. null — истекла или удалена. */
+internal suspend fun DirectoryClient.story(storyId: String): StoryPerson? = withContext(Dispatchers.IO) {
+    val result = try { request("stories/$storyId") } catch (failure: DirectoryException) {
+        if (failure.status == 404) return@withContext null else throw failure
+    }
+    val owner = result.getJSONObject("owner")
+    val item = storyItem(result.getJSONObject("story"))
+    StoryPerson(StoryOwner(owner.getString("id"), owner.optString("name"), owner.optString("username"),
+        owner.optString("avatar_url")), listOf(item), item.viewed)
+}
+
+/** Лайк истории (повторный вызов с false — убрать). */
+internal suspend fun DirectoryClient.likeStory(storyId: String, liked: Boolean) = withContext(Dispatchers.IO) {
+    request("stories/$storyId/like", JSONObject().put("liked", liked), "PUT"); Unit
+}
+
 /** Истории любого человека (для профиля). */
 internal suspend fun DirectoryClient.personStories(profileId: String): StoryPerson? = withContext(Dispatchers.IO) {
     storyPerson(request("profiles/" + URLEncoder.encode(profileId, "UTF-8") + "/stories"))
@@ -83,6 +99,12 @@ internal object StoryFeed {
             val items = person.stories.map { if (it.id == storyId) it.copy(viewed = true) else it }
             return person.copy(stories = items, allViewed = items.all { it.viewed })
         }
+        people = people.map(::mark)
+        extra = extra.mapValues { (_, person) -> person?.let(::mark) }
+    }
+
+    fun setLiked(storyId: String, liked: Boolean) {
+        fun mark(person: StoryPerson) = person.copy(stories = person.stories.map { if (it.id == storyId) it.copy(liked = liked) else it })
         people = people.map(::mark)
         extra = extra.mapValues { (_, person) -> person?.let(::mark) }
     }

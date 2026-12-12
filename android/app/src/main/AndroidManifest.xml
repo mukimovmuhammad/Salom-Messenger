@@ -40,12 +40,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="mukimov.site" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="mukimov.site" android:pathPrefix="/s/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="salom" android:host="profile" />
+                <data android:scheme="salom" android:host="story" />
             </intent-filter>
         </activity>
     </application>

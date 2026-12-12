@@ -80,7 +80,7 @@ private val sampleMessages = listOf(
     Message("Покажешь скриншоты? Хочу посмотреть, как выглядит новый список чатов и пузыри сообщений.", mine = false, time = "09:43"),
     Message("Конечно, вот ссылка: https://mukimov.site", mine = true, time = "09:44", receipt = "delivered",
         replyToId = 3, replyAuthor = "Алия Каримова", replyPreview = "Покажешь скриншоты?"),
-    Message("👍", mine = false, time = "09:45"),
+    Message("https://mukimov.site/s/0f8fad5b-d9cb-469f-a165-70867728950e\nКакой красивый вид!", mine = false, time = "09:45"),
     Message("Отправляю…", mine = true, time = "09:46", receipt = "sent", edited = true),
 )
 
@@ -141,7 +141,11 @@ internal fun SampleStory() {
         now - 720, now + 3600, viewed = it < 2, liked = false) }
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         com.mukimov.salom.stories.StoryFrame(com.mukimov.salom.data.StoryOwner("1", "Алия Каримова", "aliya", ""),
-            items, 1, .45f, now, onClose = {}, modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f)) {
+            items, 1, .45f, now, onClose = {}, modifier = Modifier.fillMaxWidth().aspectRatio(9f / 16f),
+            bottom = {
+                com.mukimov.salom.stories.StoryActions(own = false, liked = true, onSend = {}, onLike = {}, onShare = {},
+                    onTyping = {}, modifier = Modifier.align(Alignment.BottomCenter))
+            }) {
             Box(Modifier.fillMaxSize().background(SalomTheme.colors.accent.copy(alpha = .35f)), contentAlignment = Alignment.Center) {
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.mukimov.salom.R.drawable.login_cubes),
                     null, Modifier.size(240.dp))
@@ -341,11 +345,10 @@ internal fun SampleChannel() {
             onSubscribe = {}, onNotify = {}, onWrite = {}, onShare = {}, onAvatar = {}, onBanner = {}, isMain = true)
         com.mukimov.salom.channels.ChannelPostCard("Вышла версия 0.20.12: новый экран «Поделиться профилем» и аккуратные каналы.",
             1_765_370_000.0, liked = true, likes = 48, comments = 12, views = 1530,
-            attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = null,
-            reactionCounts = mapOf("❤️" to 31, "🔥" to 12, "👍" to 5), myReaction = "❤️")
+            attachment = null, onLike = {}, onComments = {}, onShare = {}, onDownload = null)
         com.mukimov.salom.channels.ChannelPostCard("Инструкция по переносу чатов на новый телефон — в файле.",
             1_765_280_000.0, liked = false, likes = 7, comments = 0, views = 640,
-            attachment = null, onLike = {}, onReactions = {}, onComments = {}, onShare = {}, onDownload = {})
+            attachment = null, onLike = {}, onComments = {}, onShare = {}, onDownload = {})
         com.mukimov.salom.channels.ChannelCommentRow("Алия Каримова", "Спасибо, всё работает!", 1_765_371_000.0)
     }
 }

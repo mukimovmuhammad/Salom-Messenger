@@ -1,5 +1,7 @@
 package com.mukimov.salom.conversation
 
+import com.mukimov.salom.stories.StoryLinks
+import com.mukimov.salom.stories.StoryReplyCard
 import com.mukimov.salom.MainActivity
 import com.mukimov.salom.Message
 import com.mukimov.salom.data.Attachment
@@ -135,10 +137,16 @@ internal fun ChatMessage(
                         }
                     } else null)
             }
-            if (message.text.isNotEmpty() && attachment == null) {
-                BubbleText(message.text, message.time, message.receipt, message.mine, dark, textColor, maxWidth - 20.dp)
+            // Ответ на историю: первая строка — ссылка на историю, показываем её карточкой.
+            val storyReply = remember(message.text) { StoryLinks.splitReply(message.text) }
+            val shownText = storyReply?.second ?: message.text
+            storyReply?.let { (storyId, _) ->
+                StoryReplyCard(storyId, media?.directory, textColor, Modifier.padding(bottom = 4.dp))
+            }
+            if (shownText.isNotEmpty() && attachment == null) {
+                BubbleText(shownText, message.time, message.receipt, message.mine, dark, textColor, maxWidth - 20.dp)
             } else {
-                if (message.text.isNotEmpty()) Text(linkedMessage(message.text), color=textColor, style=type.body,
+                if (shownText.isNotEmpty()) Text(linkedMessage(shownText), color=textColor, style=type.body,
                     modifier=if (photo) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier.padding(top=3.dp))
                 if ((!photo || album.isNotEmpty()) && message.time.isNotEmpty()) MessageMeta(message.time, message.receipt, message.mine, dark, Modifier.align(Alignment.End).padding(top=2.dp), textColor)
             }
