@@ -46,7 +46,7 @@ internal sealed interface ShortStage {
  * [channelId] — канал автора: Shorts публикуются от его имени.
  */
 @Composable
-internal fun ShortComposer(directory: DirectoryClient, channelId: String, uri: Uri, onClose: () -> Unit, onPublished: () -> Unit) {
+internal fun ShortComposer(directory: DirectoryClient, channelId: String, uri: Uri, onClose: () -> Unit, onPublished: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var info by remember(uri) { mutableStateOf<ShortMedia.Info?>(null) }
@@ -89,7 +89,7 @@ internal fun ShortComposer(directory: DirectoryClient, channelId: String, uri: U
                     directory.uploadShort(channelId, id, result.durationMs, result.width, result.height, description.trim(),
                         video, poster.takeIf { hasPoster }) { stage = ShortStage.Uploading(it) }
                 }
-                onPublished()
+                onPublished(id)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 error = failure.message ?: "Не удалось опубликовать видео"

@@ -136,6 +136,10 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
     LaunchedEffect(com.mukimov.salom.channels.ChannelLinks.pending, signedIn) {
         if (signedIn && com.mukimov.salom.channels.ChannelLinks.pending != null) { activeChat = null; activeGroup = null; tab = 4 }
     }
+    // Ссылка mukimov.site/r/<id>: открываем вкладку Shorts, она сама поставит это видео первым.
+    LaunchedEffect(com.mukimov.salom.shorts.ShortLinks.pending, signedIn) {
+        if (signedIn && com.mukimov.salom.shorts.ShortLinks.pending != null) { activeChat = null; activeGroup = null; tab = 6 }
+    }
     LaunchedEffect(openChannels, signedIn) {
         if (signedIn && openChannels) {
             activeChat = null

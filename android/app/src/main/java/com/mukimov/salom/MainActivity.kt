@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
             else savedInstanceState.getString("pending_profile_username")
         profileLink = linkedUsername?.let(::ProfileLinkRequest)
         if (savedInstanceState == null) readStoryLink(intent)?.let { com.mukimov.salom.stories.StoryLinks.pending = it }
+        if (savedInstanceState == null) readShortLink(intent)?.let { com.mukimov.salom.shorts.ShortLinks.pending = it }
         enableEdgeToEdge()
         PushNotifications.createChannel(this)
         setContent {
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readStoryLink(intent)?.let { com.mukimov.salom.stories.StoryLinks.pending = it; return }
+        readShortLink(intent)?.let { com.mukimov.salom.shorts.ShortLinks.pending = it; return }
         readProfileLink(intent)?.let {
             profileLink = ProfileLinkRequest(it)
             return
@@ -72,6 +74,9 @@ class MainActivity : ComponentActivity() {
 
     private fun readStoryLink(intent: android.content.Intent) =
         intent.dataString?.takeIf { intent.action == android.content.Intent.ACTION_VIEW }?.let(com.mukimov.salom.stories.StoryLinks::id)
+
+    private fun readShortLink(intent: android.content.Intent) =
+        intent.dataString?.takeIf { intent.action == android.content.Intent.ACTION_VIEW }?.let(com.mukimov.salom.shorts.ShortLinks::id)
 
     private fun readProfileLink(intent: android.content.Intent) =
         intent.dataString?.takeIf { intent.action == android.content.Intent.ACTION_VIEW }?.let(ProfileLinks::username)

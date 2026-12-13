@@ -536,7 +536,33 @@ internal fun SampleOwnChannel() {
 @Composable
 internal fun SampleShorts() {
     Box(Modifier.fillMaxWidth().height(600.dp).background(MaterialTheme.colorScheme.background)) {
-        com.mukimov.salom.shorts.ShortsPlaceholder(published = false) {}
+        com.mukimov.salom.shorts.ShortsPlaceholder(published = false, onAdd = {})
+    }
+}
+
+private val sampleShort = com.mukimov.salom.data.ShortItem(
+    "00000000-0000-0000-0000-000000000001",
+    "Закат в горах Фанских. Снимали с вершины, ветер был сильный, но вид того стоил #travel #горы #таджикистан",
+    listOf("travel", "горы"), 42_000, 720, 1280, false, 1_797_000_000.0, 12_480, 1_234, 48, liked = true, viewed = false,
+    channel = com.mukimov.salom.data.ShortChannel("c1", "Путешествия по Таджикистану", "owner", subscribed = false, avatarUrl = ""))
+
+/** Кадр ленты Shorts: кнопки справа, канал и описание внизу (вместо видео — тёмный фон). */
+@Composable
+internal fun SampleShortsFeed() {
+    Box(Modifier.fillMaxWidth().height(640.dp).background(androidx.compose.ui.graphics.Color.DarkGray)) {
+        com.mukimov.salom.shorts.ShortOverlay(sampleShort, mine = false, paused = true, {}, {}, {}, {}, {})
+    }
+}
+
+/** Меню ⋮ и комментарии к Shorts. */
+@Composable
+internal fun SampleShortMenu() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        com.mukimov.salom.shorts.ShortMenuContent(sampleShort, mine = true, {}, {}, {})
+        com.mukimov.salom.shorts.ShortCommentRow(com.mukimov.salom.data.ShortComment("k1", "Очень красиво! Где это?",
+            1_797_000_100.0, edited = false, author = "Dil Ar", avatarUrl = "", mine = false), canDelete = true) {}
+        com.mukimov.salom.shorts.ShortCommentRow(com.mukimov.salom.data.ShortComment("k2", "Искандеркуль, летом",
+            1_797_000_200.0, edited = true, author = "Maryam", avatarUrl = "", mine = true), canDelete = true) {}
     }
 }
 

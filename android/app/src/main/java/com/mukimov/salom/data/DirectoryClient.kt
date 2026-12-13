@@ -85,6 +85,8 @@ internal class DirectoryClient(context: Context) {
     private var syncedSignature: Pair<String, String>? = null
     val ownId: String = identity.getString("device_id", null) ?: UUID.randomUUID().toString().also { identity.edit().putString("device_id", it).commit() }
     private val token: String = SecureTokenStore(context).readOrCreate()
+    /** Заголовок Authorization для плеера (видео Shorts отдаются только вошедшим). */
+    internal val authorization: String get() = "Bearer $token"
     private val realtimeClient = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(25, TimeUnit.SECONDS).build()
     @Volatile private var activeRealtime: WebSocket? = null

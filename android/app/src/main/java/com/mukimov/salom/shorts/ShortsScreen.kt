@@ -32,6 +32,18 @@ import com.mukimov.salom.ui.components.SalomSvgIcon
 import com.mukimov.salom.ui.theme.SalomSpace
 import com.mukimov.salom.ui.theme.SalomTheme
 import java.io.File
+import android.widget.Toast
+import com.mukimov.salom.data.ShortItem
+import com.mukimov.salom.data.deleteShort
+import com.mukimov.salom.data.likeShort
+import com.mukimov.salom.data.shortById
+import com.mukimov.salom.data.shortsFeed
+import com.mukimov.salom.data.subscribeChannel
+import com.mukimov.salom.data.viewShort
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Системная камера с ограничением 2 минуты (если камера его поддерживает; лишнее всё равно обрежем). */
 private class CaptureShort : ActivityResultContracts.CaptureVideo() {
@@ -40,8 +52,9 @@ private class CaptureShort : ActivityResultContracts.CaptureVideo() {
 }
 
 /**
- * Вкладка Shorts. Лента — группа 12; здесь публикация: «+» → галерея или камера → редактор.
+ * Вкладка Shorts: лента 9:16 и публикация («+» → галерея или камера → редактор).
  * Shorts выходят от имени канала, поэтому без канала сначала предлагаем его создать.
+ * Ссылка mukimov.site/r/<id> ставит это видео первым.
  */
 @Composable
 internal fun ShortsScreen(directory: DirectoryClient, onCreateChannel: () -> Unit) {
@@ -69,6 +82,56 @@ internal fun ShortsScreen(directory: DirectoryClient, onCreateChannel: () -> Uni
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) openCamera()
     }
+    val scope = rememberCoroutineScope()
+    val feed = remember { mutableStateListOf<ShortItem>() }
+    var loaded by remember { mutableStateOf(false) }
+    var hasMore by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var page by remember { mutableIntStateOf(0) }
+    var feedKey by remember { mutableIntStateOf(0) }
+    var comments by remember { mutableStateOf<ShortItem?>(null) }
+    var menu by remember { mutableStateOf<ShortItem?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun update(id: String, change: (ShortItem) -> ShortItem) {
+        val index = feed.indexOfFirst { it.id == id }
+        if (index >= 0) feed[index] = change(feed[index])
+    }
+    /** Перезагрузка ленты; [first] — видео, которое надо показать первым (своё новое или по ссылке). */
+    suspend fun reload(first: String? = null) {
+        try {
+            val result = withContext(Dispatchers.IO) { directory.shortsFeed() }
+            val top = first?.let { id -> withContext(Dispatchers.IO) { runCatching { directory.shortById(id) }.getOrNull() } }
+            feed.clear()
+            top?.let { feed.add(it) }
+            feed.addAll(result.shorts.filter { it.id != top?.id })
+            hasMore = result.hasMore
+            page = 0
+            feedKey++
+            error = null
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { if (feed.isEmpty()) error = failure.message ?: "Лента не загрузилась" }
+        loaded = true
+    }
+    val pendingLink = ShortLinks.pending
+    LaunchedEffect(pendingLink) {
+        reload(pendingLink)
+        ShortLinks.pending = null
+    }
+    LaunchedEffect(page, feed.size) {
+        if (!hasMore || loadingMore || page < feed.size - 3) return@LaunchedEffect
+        loadingMore = true
+        runCatching { withContext(Dispatchers.IO) { directory.shortsFeed(feed.size) } }.onSuccess { more ->
+            val known = feed.map { it.id }.toSet()
+            feed.addAll(more.shorts.filter { it.id !in known })
+            hasMore = more.hasMore
+        }
+        loadingMore = false
+    }
+    fun act(block: suspend () -> Unit) = scope.launch {
+        try { block() } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { Toast.makeText(context, failure.message ?: "Не получилось. Проверь интернет", Toast.LENGTH_SHORT).show() }
+    }
+
     fun add() {
         when {
             info == null -> Unit
@@ -77,7 +140,51 @@ internal fun ShortsScreen(directory: DirectoryClient, onCreateChannel: () -> Uni
         }
     }
 
-    ShortsPlaceholder(published, onAdd = ::add)
+    if (feed.isEmpty()) {
+        if (loaded) ShortsPlaceholder(published, onAdd = ::add, error = error)
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else Box(Modifier.fillMaxSize()) {
+        key(feedKey) {
+            ShortsFeed(directory, feed, page, onPage = { page = it },
+                onViewed = { item -> act {
+                    val views = withContext(Dispatchers.IO) { directory.viewShort(item.id) }
+                    update(item.id) { it.copy(viewed = true, views = views) }
+                } }) { item, paused ->
+                val mine = item.channel.ownerId == directory.ownId
+                ShortOverlay(item, mine, paused,
+                    onLike = {
+                        val liked = !item.liked
+                        update(item.id) { it.copy(liked = liked, likes = (it.likes + if (liked) 1 else -1).coerceAtLeast(0)) }
+                        act { val likes = withContext(Dispatchers.IO) { directory.likeShort(item.id, liked) }; update(item.id) { it.copy(likes = likes) } }
+                    },
+                    onComments = { comments = item },
+                    onShare = { ShortLinks.share(context, item.id, item.channel.title) },
+                    onMenu = { menu = item },
+                    onSubscribe = {
+                        val channel = item.channel.id
+                        feed.indices.filter { feed[it].channel.id == channel }.forEach { feed[it] = feed[it].copy(channel = feed[it].channel.copy(subscribed = true)) }
+                        act { withContext(Dispatchers.IO) { directory.subscribeChannel(channel, true) } }
+                    })
+            }
+        }
+        ShortsTopBar(onAdd = ::add)
+    }
+
+    comments?.let { item ->
+        ShortCommentsSheet(directory, item, item.channel.ownerId == directory.ownId,
+            onCount = { count -> update(item.id) { it.copy(comments = count) } }) { comments = null }
+    }
+    menu?.let { item ->
+        ShortMenuSheet(item, item.channel.ownerId == directory.ownId, onDismiss = { menu = null }, onDelete = {
+            menu = null
+            act {
+                withContext(Dispatchers.IO) { directory.deleteShort(item.id) }
+                feed.removeAll { it.id == item.id }
+                page = page.coerceAtMost((feed.size - 1).coerceAtLeast(0))
+                feedKey++
+            }
+        })
+    }
 
     if (needChannel) AlertDialog(onDismissRequest = { needChannel = false },
         title = { Text("Нужен канал") },
@@ -98,13 +205,13 @@ internal fun ShortsScreen(directory: DirectoryClient, onCreateChannel: () -> Uni
 
     composing?.let { uri ->
         ShortComposer(directory, channelId, uri, onClose = { composing = null },
-            onPublished = { composing = null; published = true })
+            onPublished = { id -> composing = null; published = true; scope.launch { reload(id) } })
     }
 }
 
 /** Экран вкладки без ленты: заголовок с «+» и спокойная подсказка. */
 @Composable
-internal fun ShortsPlaceholder(published: Boolean, onAdd: () -> Unit) {
+internal fun ShortsPlaceholder(published: Boolean, onAdd: () -> Unit, error: String? = null) {
     Column(Modifier.fillMaxSize()) {
         Header("Shorts") {
             Box(Modifier.size(40.dp).clip(CircleShape).background(SalomTheme.colors.accent)
@@ -117,10 +224,10 @@ internal fun ShortsPlaceholder(published: Boolean, onAdd: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally) {
             NavIcon(6, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.size(48.dp))
             Spacer(Modifier.height(SalomSpace.lg))
-            Text(if (published) "Видео опубликовано" else "Скоро здесь будут Shorts",
+            Text(if (published) "Видео опубликовано" else if (error != null) "Лента не загрузилась" else "Пока нет Shorts",
                 style = SalomTheme.type.subtitle, textAlign = TextAlign.Center)
             Spacer(Modifier.height(SalomSpace.xs))
-            Text(if (published) "Оно появится в вашем канале и в ленте Shorts" else "Короткие вертикальные видео от каналов",
+            Text(if (published) "Оно появится в вашем канале и в ленте Shorts" else error ?: "Короткие вертикальные видео от каналов",
                 style = SalomTheme.type.body, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             Spacer(Modifier.height(SalomSpace.lg))
             OutlinedButton(onAdd) { Text("Добавить видео") }
@@ -133,6 +240,22 @@ internal fun ShortsPlaceholder(published: Boolean, onAdd: () -> Unit) {
 private fun ShortSourceSheet(onDismiss: () -> Unit, onGallery: () -> Unit, onCamera: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
         ShortSourceList(onGallery, onCamera)
+    }
+}
+
+/** Верх ленты поверх видео: название вкладки и «+». */
+@Composable
+private fun ShortsTopBar(onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = SalomSpace.lg, vertical = SalomSpace.sm),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("Shorts", style = SalomTheme.type.title.copy(shadow = androidx.compose.ui.graphics.Shadow(
+            androidx.compose.ui.graphics.Color.Black.copy(alpha = .6f), blurRadius = 6f)), color = androidx.compose.ui.graphics.Color.White)
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(SalomTheme.colors.accent)
+            .clickable(role = Role.Button, onClickLabel = "Добавить видео", onClick = onAdd),
+            contentAlignment = Alignment.Center) {
+            SalomSvgIcon("plus", SalomTheme.colors.onAccent, Modifier.size(22.dp))
+        }
     }
 }
 
