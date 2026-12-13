@@ -26,7 +26,6 @@ import com.mukimov.salom.data.DirectoryException
 import com.mukimov.salom.data.GroupSummary
 import com.mukimov.salom.data.LocalChatCache
 import com.mukimov.salom.data.Store
-import com.mukimov.salom.groups.GroupChatScreen
 import com.mukimov.salom.groups.GroupCreateDialog
 import com.mukimov.salom.savedPerson
 import com.mukimov.salom.ui.components.Avatar
@@ -76,9 +75,9 @@ internal fun chatListTime(seconds: Long, nowSeconds: Long, zone: java.util.TimeZ
 }
 
 @Composable
-internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, directory: DirectoryClient, onOpenAccount: (SalomAccount) -> Unit, onOpen: (Person) -> Unit, onNew: () -> Unit, onProfile: () -> Unit) {
+internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>, directory: DirectoryClient, onOpenAccount: (SalomAccount) -> Unit, onOpen: (Person) -> Unit, onNew: () -> Unit, onProfile: () -> Unit,
+    onOpenGroup: (GroupSummary) -> Unit = {}) {
     var search by remember { mutableStateOf("") }
-    var activeGroup by remember { mutableStateOf<GroupSummary?>(null) }
     var creatingGroup by remember { mutableStateOf(false) }
     var remoteChats by remember { mutableStateOf<List<ConversationPreview>>(emptyList()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -93,8 +92,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
     }
     var groups by remember { mutableStateOf<List<GroupSummary>>(emptyList()) }
     // Группы показываются прямо в списке чатов. Обновляем раз в 15 секунд и после выхода из группы.
-    LaunchedEffect(directory, activeGroup == null) {
-        if (activeGroup != null) return@LaunchedEffect
+    LaunchedEffect(directory) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 try { groups = directory.groups() }
@@ -108,6 +106,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
     LaunchedEffect(directory) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
+                StoryFeed.attach(context)
                 try { StoryFeed.update(directory.stories()) }
                 catch (exception: CancellationException) { throw exception }
                 catch (_: Exception) { }
@@ -153,11 +152,13 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
             }
         }
     }
+    // Тап по уведомлению группы — открываем её.
+    LaunchedEffect(com.mukimov.salom.groups.GroupLinks.pending) {
+        val id = com.mukimov.salom.groups.GroupLinks.pending ?: return@LaunchedEffect
+        com.mukimov.salom.groups.GroupLinks.pending = null
+        runCatching { directory.group(id) }.getOrNull()?.let(onOpenGroup)
+    }
     Box(Modifier.fillMaxSize()) {
-        if (activeGroup != null) {
-            GroupChatScreen(directory, activeGroup!!) { activeGroup = null }
-            return@Box
-        }
         Column {
             val myName = store.text("name", "С").ifBlank { "С" }
             val me = Person(directory.ownId, myName, myName.take(1).uppercase(), AvatarDefault, "",
@@ -212,7 +213,7 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                     InboxChatRow(Person("group:" + group.id, group.title, "", AvatarDefault, ""),
                         group.description.ifBlank { membersLabel(group.members) }, "",
                         modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
-                        leading = { GroupAvatar() }, onClick = { activeGroup = group })
+                        leading = { GroupAvatar() }, onClick = { onOpenGroup(group) })
                 }
                 items(remoteChats, key = { it.account.id }, contentType = { "chat" }) { conversation ->
                     val account = conversation.account
@@ -241,5 +242,5 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
     viewingStories?.let { owner ->
         com.mukimov.salom.stories.StoryViewer(directory, StoryFeed.people, owner) { viewingStories = null }
     }
-    if (creatingGroup) GroupCreateDialog(directory, { created -> creatingGroup = false; activeGroup = created }, { creatingGroup = false })
+    if (creatingGroup) GroupCreateDialog(directory, { created -> creatingGroup = false; onOpenGroup(created) }, { creatingGroup = false })
 }

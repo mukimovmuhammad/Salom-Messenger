@@ -26,6 +26,9 @@ class MainActivity : ComponentActivity() {
         notificationPeer = intent.getStringExtra("peer_id")
         incomingCall = readCallIntent(intent)
         openChannels = intent.getBooleanExtra("open_channels", false)
+        intent.getStringExtra("channel_id")?.let { com.mukimov.salom.channels.ChannelLinks.pending = it }
+        intent.getStringExtra("group_id")?.let { com.mukimov.salom.groups.GroupLinks.pending = it }
+        readGroupCallIntent(intent)
         val linkedUsername = if (savedInstanceState == null) readProfileLink(intent)
             else savedInstanceState.getString("pending_profile_username")
         profileLink = linkedUsername?.let(::ProfileLinkRequest)
@@ -50,12 +53,21 @@ class MainActivity : ComponentActivity() {
         }
         notificationPeer = intent.getStringExtra("peer_id")
         incomingCall = readCallIntent(intent)
+        intent.getStringExtra("channel_id")?.let { com.mukimov.salom.channels.ChannelLinks.pending = it }
+        intent.getStringExtra("group_id")?.let { com.mukimov.salom.groups.GroupLinks.pending = it }
+        readGroupCallIntent(intent)
         openChannels = intent.getBooleanExtra("open_channels", false)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("pending_profile_username", profileLink?.username)
+    }
+
+    /** Уведомление группового звонка: «Завершить» или открыть звонок. */
+    private fun readGroupCallIntent(intent: android.content.Intent) {
+        if (intent.getBooleanExtra("group_call_end", false)) com.mukimov.salom.groups.GroupCalls.leave()
+        if (intent.getBooleanExtra("group_call_open", false)) com.mukimov.salom.groups.GroupCalls.expanded = true
     }
 
     private fun readStoryLink(intent: android.content.Intent) =

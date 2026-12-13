@@ -4,6 +4,16 @@ import com.mukimov.salom.ui.preview.SampleChannel
 import com.mukimov.salom.ui.preview.SampleReactionPicker
 import com.mukimov.salom.ui.preview.SampleAuth
 import com.mukimov.salom.ui.preview.SampleStory
+import com.mukimov.salom.ui.preview.SampleCall
+import com.mukimov.salom.ui.preview.SampleAppearance
+import com.mukimov.salom.ui.preview.SampleGroupChat
+import com.mukimov.salom.ui.preview.SampleGroupCall
+import com.mukimov.salom.ui.preview.SampleOwnChannel
+import com.mukimov.salom.ui.preview.SampleShorts
+import com.mukimov.salom.ui.preview.SampleShortComposer
+import com.mukimov.salom.ui.preview.SampleGroupMembers
+import com.mukimov.salom.ui.preview.SampleAttachGallery
+import com.mukimov.salom.ui.preview.SampleAttachFilesAccess
 import com.mukimov.salom.ui.preview.SampleStoryViewers
 import com.mukimov.salom.ui.preview.SampleStoriesOpen
 import com.mukimov.salom.ui.preview.SampleChannelCatalog
@@ -58,6 +68,25 @@ class UiScreenshotTest {
     @Test fun storiesOpenDark() = shot("stories-open", true) { SampleStoriesOpen() }
     @Test fun storyLight() = shot("story", false) { SampleStory() }
     @Test fun storyDark() = shot("story", true) { SampleStory() }
+    @Test fun callIncoming() = shot("call-incoming", true) { SampleCall(true) }
+    @Test fun callActive() = shot("call-active", true) { SampleCall(false) }
+    @Test fun appearanceLight() = shot("appearance", false) { SampleAppearance() }
+    @Test fun appearanceDark() = shot("appearance", true) { SampleAppearance() }
+    @Test fun attachGalleryLight() = shot("attach-gallery", false) { SampleAttachGallery() }
+    @Test fun attachGalleryDark() = shot("attach-gallery", true) { SampleAttachGallery() }
+    @Test fun attachFilesLight() = shot("attach-files", false) { SampleAttachFilesAccess() }
+    @Test fun attachFilesDark() = shot("attach-files", true) { SampleAttachFilesAccess() }
+    @Test fun groupChatLight() = shot("group-chat", false) { SampleGroupChat() }
+    @Test fun groupChatDark() = shot("group-chat", true) { SampleGroupChat() }
+    @Test fun groupMembersLight() = shot("group-members", false) { SampleGroupMembers() }
+    @Test fun groupMembersDark() = shot("group-members", true) { SampleGroupMembers() }
+    @Test fun groupCallDark() = shot("group-call", true) { SampleGroupCall() }
+    @Test fun ownChannelLight() = shot("own-channel", false) { SampleOwnChannel() }
+    @Test fun ownChannelDark() = shot("own-channel", true) { SampleOwnChannel() }
+    @Test fun shortsLight() = shot("shorts", false) { SampleShorts() }
+    @Test fun shortsDark() = shot("shorts", true) { SampleShorts() }
+    @Test fun shortComposerLight() = shot("short-composer", false) { SampleShortComposer() }
+    @Test fun shortComposerDark() = shot("short-composer", true) { SampleShortComposer() }
     @Test fun storyViewersLight() = shot("story-viewers", false) { SampleStoryViewers() }
     @Test fun storyViewersDark() = shot("story-viewers", true) { SampleStoryViewers() }
     @Test fun authLight() = shot("auth", false) { SampleAuth() }

@@ -154,19 +154,24 @@ class PushDispatcher:
         log.warning('FCM call push not accepted (%s), attempt %d', code, attempts)
         return True
 
-    def notify_channels(self, subscriber_ids, channel_title, body, channel_id):
+    def notify_groups(self, member_ids, group_title, body, group_id):
+        """Push участникам группы: тип «group», открывает переписку группы."""
+        self.notify_channels(member_ids, group_title, body, group_id, {"group_id": group_id}, kind="group")
+
+    def notify_channels(self, subscriber_ids, channel_title, body, channel_id, extra=None, kind="channel"):
         """Best-effort FCM fan-out to channel subscribers (no durable queue)."""
         if not self.configured or not subscriber_ids:
             return
         ids = list(dict.fromkeys(subscriber_ids))
         with self.connect() as db:
             rows = db.execute(
-                'SELECT token FROM push_tokens WHERE profile_id IN (%s)'
+                'SELECT profile_id,token FROM push_tokens WHERE profile_id IN (%s)'
                 % ','.join('?' * len(ids)), ids).fetchall()
-            tokens = [row['token'] for row in rows]
-        for token in tokens:
+            tokens = [(row['profile_id'], row['token']) for row in rows]
+        data = {key: str(value)[:80] for key, value in (extra or {}).items()}
+        for profile_id, token in tokens:
             payload = {'message': {'token': token, 'data': {
-                'type': 'channel', 'channel_id': channel_id,
+                **data, 'type': kind, 'channel_id': channel_id,
                 'title': channel_title[:80], 'body': body[:180]},
                 'android': {'priority': 'HIGH', 'ttl': '86400s',
                             'restricted_package_name': 'com.mukimov.salom'}}}
@@ -179,6 +184,6 @@ class PushDispatcher:
                 codes = [detail.get('errorCode') for detail in response.json().get('error', {}).get('details', []) if isinstance(detail, dict)]
                 if 'UNREGISTERED' in codes:
                     with self.connect() as db:
-                        db.execute('DELETE FROM push_tokens WHERE profile_id=? AND token=?', (ids[0], token))
+                        db.execute('DELETE FROM push_tokens WHERE profile_id=? AND token=?', (profile_id, token))
             except Exception:
                 pass

@@ -179,3 +179,30 @@ class GroupTests(TestCase):
         # outsider cannot
         r = self.client.get(f"/group-messages/{mid}/file", headers=self.h[3])
         self.assertEqual(r.status_code, 404, r.text)
+
+    def test_members_list_voice_metadata_and_media_owner_only(self):
+        gid = self.client.post("/groups", headers=self.h[0], json={"title": "Чат", "description": ""}).json()["id"]
+        self.client.post(f"/groups/{gid}/members", headers=self.h[0], json={"profile_id": self.profiles[1][0]})
+        members = self.client.get(f"/groups/{gid}/members", headers=self.h[1]).json()["members"]
+        self.assertEqual([m["role"] for m in members], ["owner", "member"])
+        self.assertEqual(members[0]["id"], self.profiles[0][0])
+        # Не участник не видит список.
+        self.assertEqual(self.client.get(f"/groups/{gid}/members", headers=self.h[3]).status_code, 403)
+        mid = self.client.post(f"/groups/{gid}/messages", headers=self.h[0],
+                               json={"text": "Голосовое", "client_id": str(uuid4()), "media": True}).json()["id"]
+        ogg = b"OggS" + b"\x00" * 60
+        # Чужое сообщение: прикрепить нельзя.
+        stranger = self.client.post(f"/groups/{gid}/messages/{mid}/media?name=v.ogg", headers=self.h[1], content=ogg)
+        self.assertEqual(stranger.status_code, 403, stranger.text)
+        own = self.client.post(f"/groups/{gid}/messages/{mid}/media?name=v.ogg&kind=voice&duration_ms=4200&waveform=10,50,90",
+                               headers=self.h[0], content=ogg)
+        self.assertEqual(own.status_code, 201, own.text)
+        again = self.client.post(f"/groups/{gid}/messages/{mid}/media?name=v.ogg", headers=self.h[0], content=ogg)
+        self.assertEqual(again.status_code, 409, again.text)
+        reply = self.client.post(f"/groups/{gid}/messages", headers=self.h[1],
+                                 json={"text": "Ответ", "client_id": str(uuid4()), "reply_to_id": mid}).json()
+        self.assertEqual(reply["reply_to"]["sender_name"], "QA")
+        feed = self.client.get(f"/groups/{gid}/messages", headers=self.h[1]).json()["messages"]
+        voice = next(m for m in feed if m["id"] == mid)["attachment"]
+        self.assertEqual((voice["kind"], voice["duration_ms"], voice["waveform"]), ("voice", 4200, [10, 50, 90]))
+        self.assertEqual(next(m for m in feed if m["id"] == mid)["text"], "")

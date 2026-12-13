@@ -224,10 +224,22 @@ internal fun ChannelPostCard(
     }
 }
 
-/** Комментарий: буква автора, имя, текст и время. */
+/**
+ * Комментарий: буква автора, имя, текст и время. Свой комментарий: удержание —
+ * меню «Редактировать / Удалить». Изменённый помечается «изменено».
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ChannelCommentRow(author: String, body: String, created: Double) {
-    Row(Modifier.fillMaxWidth().padding(vertical = SalomSpace.sm), horizontalArrangement = Arrangement.spacedBy(SalomSpace.md)) {
+internal fun ChannelCommentRow(author: String, body: String, created: Double, edited: Boolean = false,
+    mine: Boolean = false, onEdit: () -> Unit = {}, onDelete: () -> Unit = {}) {
+    var menu by remember { mutableStateOf(false) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(SalomRadius.md))
+        .then(if (mine) Modifier.combinedClickable(onClickLabel = null, onLongClickLabel = "Действия с комментарием",
+            onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); menu = true },
+            onClick = {}) else Modifier)
+        .padding(vertical = SalomSpace.sm), horizontalArrangement = Arrangement.spacedBy(SalomSpace.md)) {
         ChannelAvatar("", author, 36)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(SalomSpace.sm)) {
@@ -236,7 +248,14 @@ internal fun ChannelCommentRow(author: String, body: String, created: Double) {
                 Text(postTime(created), style = SalomTheme.type.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(linkedMessage(body), Modifier.padding(top = SalomSpace.xxs), style = SalomTheme.type.body)
+            if (edited) Text("изменено", style = SalomTheme.type.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Редактировать") }, onClick = { menu = false; onEdit() })
+        androidx.compose.material3.DropdownMenuItem(text = { Text("Удалить", color = SalomTheme.colors.danger) },
+            onClick = { menu = false; onDelete() })
+    }
     }
 }
 

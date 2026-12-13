@@ -18,9 +18,22 @@ import androidx.compose.ui.unit.dp
  * поэтому на светлом фоне иконка тёмная, на тёмном — светлая, на синей капсуле — цвета onAccent.
  * Круги и прямоугольники из SVG переписаны в пути.
  */
-private class SvgIcon(val stroke: Float, val paths: List<String>)
+/** [filled] — залитые фигуры (например, треугольник «play»), рисуются тонким контуром и заливкой. */
+private class SvgIcon(val stroke: Float, val paths: List<String>, val filled: List<String> = emptyList())
 
 private val svgIcons = mapOf(
+    // Shorts: изогнутая лента и «play». Треугольник уже пересчитан из translate(7.36 5.98) scale(0.4488 0.431633).
+    "shorts" to SvgIcon(1.8f, listOf(
+        "M15.5 3L7 6.5C3 8.2 3.5 13 7.5 14L9 14.4L6.5 15.5C2 17.5 5 23 9 21.2L17.5 17.5" +
+            "C21.5 15.8 21 11 17 10L15 9.5L18 8.2C22 6.5 19.5 1.3 15.5 3Z"),
+        filled = listOf("M11.4 10.3L13.62 11.81L11.4 13.32Z")),
+    "plus" to SvgIcon(1.8f, listOf("M12 5v14", "M5 12h14")),
+    "gallery" to SvgIcon(1.6f, listOf(
+        "M5 3.5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z",
+        "M3.5 16.5l5-5 4 4 2.5-2.5 5.5 5.5", "M14.5 8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z")),
+    "camera" to SvgIcon(1.6f, listOf(
+        "M4 7.5h3l1.5-2.5h7L17 7.5h3a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z",
+        "M8.5 13a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z")),
     "settings" to SvgIcon(1.8f, listOf(
         "M10 3h4l.5 2.5 1.6.9 2.4-.8 2 3.5-1.9 1.7v2.4l1.9 1.7-2 3.5-2.4-.8-1.6.9L14 21h-4l-.5-2.5-1.6-.9" +
             "-2.4.8-2-3.5 1.9-1.7v-2.4L3.5 9.1l2-3.5 2.4.8 1.6-.9L10 3Z",
@@ -47,9 +60,13 @@ private val svgIcons = mapOf(
 internal fun SalomSvgIcon(name: String, tint: Color, modifier: Modifier = Modifier.size(24.dp)) {
     val vector = remember(name) {
         val icon = svgIcons.getValue(name)
-        icon.paths.fold(ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)) { builder, path ->
+        val outlined = icon.paths.fold(ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)) { builder, path ->
             builder.addPath(addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = icon.stroke,
                 strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        icon.filled.fold(outlined) { builder, path ->
+            builder.addPath(addPathNodes(path), fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black),
+                strokeLineWidth = .45f, strokeLineJoin = StrokeJoin.Round)
         }.build()
     }
     Icon(vector, null, modifier, tint = tint)

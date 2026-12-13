@@ -6,6 +6,7 @@ import tempfile
 import time
 import types
 import unittest
+import unittest.mock
 import uuid
 
 import app
@@ -112,3 +113,31 @@ class PushTests(unittest.TestCase):
         self.assertNotIn('notification', notification['android'])
 
 if __name__ == '__main__': unittest.main()
+
+
+class ChannelPushPayloadTests(unittest.TestCase):
+    def test_channel_push_carries_post_username_and_image(self):
+        import push as push_module
+        sent = []
+
+        class Session:
+            def post(self, url, json, timeout):
+                sent.append(json)
+                return type("R", (), {"status_code": 200})()
+
+        class Db:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, sql, params):
+                return type("C", (), {"fetchall": lambda self: [{"profile_id": "p1", "token": "t1"}]})()
+
+        dispatcher = object.__new__(push_module.PushDispatcher)
+        dispatcher.connect = lambda: Db()
+        dispatcher.session = Session()
+        dispatcher.project = "demo"
+        with unittest.mock.patch.object(push_module.PushDispatcher, "configured", new=True, create=True):
+            dispatcher.notify_channels(["p1"], "Новости", "Текст", "c1",
+                                       {"post_id": "x1", "username": "mukimov", "created": "1.5", "image": "1"})
+        data = sent[0]["message"]["data"]
+        self.assertEqual((data["type"], data["post_id"], data["username"], data["image"], data["channel_id"]),
+                         ("channel", "x1", "mukimov", "1", "c1"))

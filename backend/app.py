@@ -26,6 +26,8 @@ from redis.asyncio import Redis as AsyncRedis
 import media
 import channels
 import groups
+import group_calls
+import shorts
 import stories
 from database import INTEGRITY_ERRORS, PostgresConnection, create_pool
 from realtime import RealtimeHub
@@ -125,6 +127,8 @@ def initialize():
             db.executescript(channels.DDL)
             db.executescript(PRIVACY_DDL)
             db.executescript(groups.PG_DDL)
+            db.executescript(group_calls.DDL)
+            db.executescript(shorts.DDL)
             db.executescript(stories.DDL)
             # Additive call schema; safe to apply on existing PostgreSQL installs.
             db.executescript('''CREATE TABLE IF NOT EXISTS email_identities (profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE);CREATE TABLE IF NOT EXISTS call_sessions (
@@ -141,6 +145,9 @@ def initialize():
             db.execute("ALTER TABLE call_sessions ADD COLUMN IF NOT EXISTS media_mode TEXT NOT NULL DEFAULT 'audio'")
             db.execute("ALTER TABLE attachments ADD COLUMN IF NOT EXISTS sha256 TEXT")
             db.execute("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS about TEXT NOT NULL DEFAULT ''")
+            db.execute("ALTER TABLE channel_comments ADD COLUMN IF NOT EXISTS edited DOUBLE PRECISION")
+            for column, kind in (("kind", "TEXT"), ("duration_ms", "BIGINT"), ("waveform", "TEXT")):
+                db.execute(f"ALTER TABLE group_files ADD COLUMN IF NOT EXISTS {column} {kind}")
             db.execute(REACTION_SCHEMA)
             db.execute(SESSION_DEVICE_SCHEMA)
             for table, columns in required.items():
@@ -214,8 +221,16 @@ def initialize():
         db.executescript(channels.DDL)
         db.executescript(PRIVACY_DDL)
         db.executescript(groups.DDL)
+        db.executescript(group_calls.DDL)
+        db.executescript(shorts.DDL)
         db.executescript(stories.DDL)
         db.execute(REACTION_SCHEMA)
+        if 'edited' not in {row[1] for row in db.execute('PRAGMA table_info(channel_comments)')}:
+            db.execute("ALTER TABLE channel_comments ADD COLUMN edited REAL")
+        group_file_columns = {row[1] for row in db.execute('PRAGMA table_info(group_files)')}
+        for column, kind in (("kind", "TEXT"), ("duration_ms", "INTEGER"), ("waveform", "TEXT")):
+            if column not in group_file_columns:
+                db.execute(f"ALTER TABLE group_files ADD COLUMN {column} {kind}")
         if 'media_mode' not in {row[1] for row in db.execute('PRAGMA table_info(call_sessions)')}:
             db.execute("ALTER TABLE call_sessions ADD COLUMN media_mode TEXT NOT NULL DEFAULT 'audio'")
         media.avatar_schema(db)
@@ -362,6 +377,10 @@ async def bounds(request: Request, call_next):
         effective_limit = limits.get(path, 65536)
         if path.startswith('/channels/') and '/media-posts/' in path:
             effective_limit = media.MAX_FILE
+        elif path.startswith('/channels/') and path.endswith('/shorts'):
+            effective_limit = shorts.MAX_SHORT
+        elif path.startswith('/shorts/') and path.endswith('/poster'):
+            effective_limit = shorts.MAX_POSTER
         elif path.startswith('/channels/') and path.endswith('/image'):
             effective_limit = 1024 * 1024
         if int(request.headers.get('content-length', '0') or 0) > effective_limit:
@@ -521,9 +540,16 @@ def current_profile(authorization):
 
 install_auth_routes(app, connect, current_profile, public, digest)
 media.install_routes(app, connect, current_profile, throttle)
-channels.install_routes(app, connect, current_profile, throttle, getattr(app.state, "push", None))
-groups.install_routes(app, connect, current_profile, throttle, getattr(app.state, "push", None), publish_realtime)
+class _LazyPush:
+    """PushDispatcher создаётся при старте приложения, а маршруты — при импорте: берём его в момент отправки."""
+    def __getattr__(self, name):
+        return getattr(app.state.push, name)
+
+channels.install_routes(app, connect, current_profile, throttle, _LazyPush())
+groups.install_routes(app, connect, current_profile, throttle, _LazyPush(), publish_realtime)
+group_calls.install_routes(app, connect, current_profile, throttle, _LazyPush(), publish_realtime)
 stories.install_routes(app, connect, current_profile, throttle)
+shorts.install_routes(app, connect, current_profile, throttle)
 
 def message_reactions(db, message_ids):
     if not message_ids:

@@ -177,6 +177,19 @@ internal fun SampleStoryViewers() {
     }
 }
 
+/** Экран звонка: входящий (incoming = true) или идёт разговор. Всегда тёмный. */
+@Composable
+internal fun SampleCall(incoming: Boolean) {
+    val person = Person("p1", "Алия Каримова", "А", com.mukimov.salom.AvatarDefault, "", "aliya")
+    SalomTheme(dark = true) {
+        com.mukimov.salom.calls.CallContent(person, if (incoming) "Входящий аудиозвонок" else "Аудиозвонок",
+            if (incoming) null else "02:14", null, showVideo = false, muted = true, speaker = false, camera = false,
+            actions = com.mukimov.salom.calls.CallScreenActions(minimize = if (incoming) null else ({}), end = {},
+                answer = if (incoming) ({}) else null, answerVideo = if (incoming) ({}) else null,
+                mic = {}, speaker = {}, camera = null, switchCamera = null))
+    }
+}
+
 /** Экран входа: кубики, «Салом», Google, почта, карточки и подпись. */
 @Composable
 internal fun SampleAuth() {
@@ -379,16 +392,16 @@ internal fun SampleChannel() {
 @Composable
 internal fun SampleBottomBar() {
     Box(Modifier.background(MaterialTheme.colorScheme.background)) {
-        SalomBottomBar(listOf(0 to "Чаты", 4 to "Каналы", 2 to "Настройки", 3 to "Профиль"), tab = 0) {}
+        SalomBottomBar(listOf(0 to "Чаты", 6 to "Shorts", 2 to "Настройки", 3 to "Профиль"), tab = 0) {}
     }
 }
 
 /** Нижнее меню с разными выбранными вкладками: короткая и самая длинная подпись. */
 @Composable
 internal fun SampleBottomBars() {
-    val tabs = listOf(0 to "Чаты", 4 to "Каналы", 2 to "Настройки", 3 to "Профиль")
+    val tabs = listOf(0 to "Чаты", 6 to "Shorts", 2 to "Настройки", 3 to "Профиль")
     Column(Modifier.background(MaterialTheme.colorScheme.background).padding(vertical = 8.dp)) {
-        listOf(0, 4, 2, 3).forEach { SalomBottomBar(tabs, tab = it) {} }
+        listOf(0, 6, 2, 3).forEach { SalomBottomBar(tabs, tab = it) {} }
     }
 }
 
@@ -433,3 +446,108 @@ internal fun SamplePage(dark: Boolean, content: @Composable () -> Unit) = SalomT
 
 @Preview(name = "Переписка — тёмная", widthDp = 360)
 @Composable private fun ConversationDarkPreview() = SamplePage(true) { SampleConversation() }
+
+/** «Оформление»: тема, размер текста, шрифты, обои. */
+@Composable
+internal fun SampleAppearance() {
+    androidx.compose.foundation.layout.Column {
+        com.mukimov.salom.settings.AppearanceSettings(
+            com.mukimov.salom.settings.AppearanceChoice("system", {}, "serif", {}, 0, {}),
+            "mountains", "mountains", {}, {})
+    }
+}
+
+/** Галерея вложений: «Камера», фото (2 отмечены) и видео. */
+@Composable
+internal fun SampleAttachGallery() {
+    val items = (1..11).map { index ->
+        com.mukimov.salom.conversation.GalleryItem(android.net.Uri.parse("content://sample/$index"), index % 4 == 0, index * 37_000L)
+    }
+    com.mukimov.salom.conversation.GalleryGrid(items, listOf(items[1].uri, items[0].uri), {}, {}, {},
+        androidx.compose.ui.Modifier.padding(com.mukimov.salom.ui.theme.SalomSpace.md))
+}
+
+/** Вкладка «Файлы» без доступа: объяснение и кнопки. */
+@Composable
+internal fun SampleAttachFilesAccess() {
+    com.mukimov.salom.conversation.FileBrowser(false, {}, {}, {},
+        androidx.compose.ui.Modifier.padding(com.mukimov.salom.ui.theme.SalomSpace.md))
+}
+
+/** Переписка группы: серии сообщений с аватаром и именем автора, ответ, реакции, «изменено». */
+@Composable
+internal fun SampleGroupChat() {
+    val now = 1_765_000_000.0
+    fun message(id: Long, sender: String, name: String, text: String, mine: Boolean = false, reply: Long? = null,
+        reactions: Map<String, Int> = emptyMap(), edited: Boolean = false) = com.mukimov.salom.data.GroupMessage(
+        id, "g1", sender, name, text, now + id * 60, mine, reactions, null, reply,
+        replyText = if (reply != null) "Кто возьмёт билеты на пятницу?" else null,
+        replySenderName = if (reply != null) "Алия" else null, edited = edited)
+    val rows = listOf(
+        message(1, "a", "Алия", "Всем салом! 👋"),
+        message(2, "a", "Алия", "Кто возьмёт билеты на пятницу?"),
+        message(3, "b", "Тимур", "Я могу, скинь время", reply = 2, reactions = mapOf("👍" to 2)),
+        message(4, "me", "Я", "Сеанс в 19:30, я уже в кинотеатре", mine = true, edited = true),
+        message(5, "c", "Дилноза", "Супер, буду!", reactions = mapOf("❤️" to 1)),
+    )
+    val actions = com.mukimov.salom.groups.GroupBubbleActions({}, {}, {}, null, {}, null, {}, {})
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(com.mukimov.salom.ui.theme.SalomSpace.sm)) {
+        rows.forEachIndexed { index, item ->
+            com.mukimov.salom.groups.GroupBubble(item, rows.getOrNull(index - 1)?.senderId != item.senderId,
+                rows.getOrNull(index + 1)?.senderId != item.senderId, null, null, actions)
+        }
+    }
+}
+
+/** Участники группы: владелец, админ, обычный участник в сети. */
+@Composable
+internal fun SampleGroupMembers() {
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(com.mukimov.salom.ui.theme.SalomSpace.lg)) {
+        listOf(com.mukimov.salom.data.GroupMember("a", "Алия Каримова", "aliya", "", "owner", true),
+            com.mukimov.salom.data.GroupMember("b", "Тимур", "timur", "", "admin", false),
+            com.mukimov.salom.data.GroupMember("c", "Дилноза", "dilnoza", "", "member", true)).forEachIndexed { index, member ->
+            com.mukimov.salom.groups.MemberRow(member, isMe = index == 0, canManage = index == 2, canPromote = index > 0,
+                onOpen = {}, onToggleAdmin = {}, onRemove = {})
+        }
+    }
+}
+
+/** Групповой звонок: четыре участника, один без звука, один подключается. */
+@Composable
+internal fun SampleGroupCall() {
+    val people = listOf(
+        com.mukimov.salom.data.GroupCallMember("me", "Мариям", "maryam", "", false),
+        com.mukimov.salom.data.GroupCallMember("a", "Алия", "aliya", "", false),
+        com.mukimov.salom.data.GroupCallMember("t", "Тимур", "timur", "", true),
+        com.mukimov.salom.data.GroupCallMember("d", "Дилноза", "dilnoza", "", false),
+    )
+    com.mukimov.salom.groups.GroupCallContent("Семья", people, "me", setOf("a", "t"), muted = false, speaker = true,
+        seconds = 754, onMinimize = {}, onMute = {}, onSpeaker = {}, onLeave = {})
+}
+
+/** Профиль: «Мой канал» со счётчиками и карточка «Свой канал» без канала. */
+@Composable
+internal fun SampleOwnChannel() {
+    Column(Modifier.background(MaterialTheme.colorScheme.background).padding(16.dp)) {
+        com.mukimov.salom.channels.OwnChannelCard("Горы и кофе", "", 342, 28, 12) {}
+    }
+}
+
+@Composable
+internal fun SampleShorts() {
+    Box(Modifier.fillMaxWidth().height(600.dp).background(MaterialTheme.colorScheme.background)) {
+        com.mukimov.salom.shorts.ShortsPlaceholder(published = false) {}
+    }
+}
+
+/** Выбор источника Shorts и нижняя часть редактора во время сжатия. */
+@Composable
+internal fun SampleShortComposer() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+            com.mukimov.salom.shorts.ShortSourceList({}, {})
+        }
+        com.mukimov.salom.shorts.ShortComposerPanel("Закат в горах #travel #горы", {}, range = "1:10 – 3:10", start = .4f,
+            onStart = {}, stage = com.mukimov.salom.shorts.ShortStage.Compressing(.45f), error = null, ready = true, onPublish = {})
+    }
+}

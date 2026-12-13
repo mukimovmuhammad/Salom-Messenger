@@ -54,7 +54,7 @@ internal fun Settings(
     lightWallpaper: String, darkWallpaper: String,
     onLightWallpaperChange: (String) -> Unit, onDarkWallpaperChange: (String) -> Unit,
     page: SettingsPage, onPage: (SettingsPage) -> Unit, onExit: () -> Unit, onProfile: () -> Unit,
-    onVerify: () -> Unit, active: Boolean
+    onVerify: () -> Unit, active: Boolean, appearance: AppearanceChoice
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -160,30 +160,7 @@ internal fun Settings(
                             onClick = { openAndroidSettings(notifications = false) })
                     }
                     SettingsPage.APPEARANCE -> SettingsGroup {
-                        Text("Тема", fontSize = 12.sp, color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp))
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ThemePreviewCard("Светлая", darkTheme = false, selected = !dark) { onDark(false) }
-                            ThemePreviewCard("Тёмная", darkTheme = true, selected = dark) { onDark(true) }
-                        }
-                        ProfileDivider()
-                        Text("Обои · светлая тема", fontSize = 12.sp, color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            chatWallpaperChoices.forEach { (id, name) ->
-                                WallpaperChoice(id, name, darkTheme = false, selected = lightWallpaper == id) { onLightWallpaperChange(id) }
-                            }
-                        }
-                        Text("Обои · тёмная тема", fontSize = 12.sp, color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            chatWallpaperChoices.forEach { (id, name) ->
-                                WallpaperChoice(id, name, darkTheme = true, selected = darkWallpaper == id) { onDarkWallpaperChange(id) }
-                            }
-                        }
+                        AppearanceSettings(appearance, lightWallpaper, darkWallpaper, onLightWallpaperChange, onDarkWallpaperChange)
                     }
                     SettingsPage.UPDATES -> SettingsGroup {
                         UpdateCard(updater)
@@ -193,6 +170,8 @@ internal fun Settings(
                             Text("Салом", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                             Text("Версия ${updater.installedDisplayVersion}", fontSize = 14.sp, color = colors.onSurfaceVariant)
                         }
+                        ProfileDivider()
+                        FontLicensesRow()
                     }
                 }
                 if (systemSettingsError) {

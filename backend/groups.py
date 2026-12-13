@@ -52,7 +52,8 @@ CREATE INDEX IF NOT EXISTS group_messages_feed ON group_messages(group_id, creat
 CREATE UNIQUE INDEX IF NOT EXISTS group_messages_client ON group_messages(group_id, sender_id, client_id);
 CREATE TABLE IF NOT EXISTS group_files (
     message_id BIGINT PRIMARY KEY REFERENCES group_messages(id) ON DELETE CASCADE,
-    name TEXT NOT NULL, mime TEXT NOT NULL, size BIGINT NOT NULL, sha256 TEXT NOT NULL
+    name TEXT NOT NULL, mime TEXT NOT NULL, size BIGINT NOT NULL, sha256 TEXT NOT NULL,
+    kind TEXT, duration_ms BIGINT, waveform TEXT
 );
 CREATE TABLE IF NOT EXISTS group_message_reactions (
     message_id BIGINT NOT NULL REFERENCES group_messages(id) ON DELETE CASCADE,
@@ -108,6 +109,8 @@ class GroupText(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     client_id: str | None = Field(default=None, min_length=36, max_length=36)
     reply_to_id: int | None = Field(default=None, ge=1)
+    # true — сообщение-заготовка под вложение: push уйдёт после загрузки файла.
+    media: bool = False
 
 
 class GroupEdit(BaseModel):
@@ -143,13 +146,19 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
         except Exception:
             pass
 
-    def fanout(group_id, body):
-        if push is None:
+    def fanout(group_id, body, sender_id=None):
+        """Push участникам группы (кроме автора): «Имя: текст»."""
+        if push is None or not hasattr(push, "notify_groups"):
             return
         try:
             with connect() as db:
                 subs = [row["profile_id"] for row in db.execute(
-                    "SELECT profile_id FROM group_members WHERE group_id=?", (group_id,)).fetchall()]
+                    "SELECT profile_id FROM group_members WHERE group_id=?", (group_id,)).fetchall()
+                    if row["profile_id"] != sender_id]
+                if sender_id:
+                    sender = db.execute("SELECT name FROM profiles WHERE id=?", (sender_id,)).fetchone()
+                    if sender and sender["name"]:
+                        body = sender["name"] + ": " + body
                 title_row = db.execute("SELECT title FROM groups WHERE id=?", (group_id,)).fetchone()
                 title = title_row["title"] if title_row else "Группа"
             if subs:
@@ -202,16 +211,19 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
                 WHERE message_id IN ({placeholders}) GROUP BY message_id,emoji""", ids):
                 reaction_batch.setdefault(item["message_id"], {})[item["emoji"]] = item["total"]
         reactions = reaction_batch.get(row["id"], {})
-        sender = db.execute("SELECT name FROM profiles WHERE id=?", (row["sender_id"],)).fetchone()
+        sender = db.execute("SELECT name,username,avatar_url FROM profiles WHERE id=?", (row["sender_id"],)).fetchone()
         attachment = None
         if row["attachment_id"]:
-            attachment = db.execute("SELECT name,mime,size FROM group_files WHERE message_id=?", (row["id"],)).fetchone()
+            attachment = db.execute("SELECT name,mime,size,kind,duration_ms,waveform FROM group_files WHERE message_id=?",
+                                    (row["id"],)).fetchone()
         reply = None
         if row["reply_to_id"]:
-            reply_row = db.execute("SELECT id,text,sender_id FROM group_messages WHERE id=?", (row["reply_to_id"],)).fetchone()
+            reply_row = db.execute("""SELECT m.id,m.text,m.sender_id,p.name AS sender_name,f.mime AS attachment_mime
+                FROM group_messages m JOIN profiles p ON p.id=m.sender_id
+                LEFT JOIN group_files f ON f.message_id=m.id WHERE m.id=?""", (row["reply_to_id"],)).fetchone()
             if reply_row:
-                reply = {"id": reply_row["id"], "text": reply_row["text"],
-                         "sender_id": reply_row["sender_id"]}
+                reply = {"id": reply_row["id"], "text": reply_row["text"], "sender_id": reply_row["sender_id"],
+                         "sender_name": reply_row["sender_name"], "attachment_mime": reply_row["attachment_mime"]}
         my_reaction = None
         if actor:
             rr = db.execute("SELECT emoji FROM group_message_reactions WHERE message_id=? AND profile_id=?",
@@ -220,9 +232,14 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
         return {
             "id": row["id"], "group_id": row["group_id"], "sender_id": row["sender_id"],
             "sender_name": sender["name"] if sender else "",
+            "sender_username": (sender["username"] or "") if sender else "",
+            "sender_avatar": (sender["avatar_url"] or "") if sender else "",
             "client_id": row["client_id"], "text": row["text"], "created": row["created"],
             "edited_at": row["edited_at"],
-            "attachment": {"name": attachment["name"], "mime": attachment["mime"], "size": attachment["size"]} if attachment else None,
+            "attachment": {"name": attachment["name"], "mime": attachment["mime"], "size": attachment["size"],
+                           "kind": attachment["kind"] or "file", "duration_ms": attachment["duration_ms"] or 0,
+                           "waveform": [int(value) for value in (attachment["waveform"] or "").split(",") if value.isdigit()][:32]}
+                if attachment else None,
             "reply_to": reply,
             "location_id": row["location_id"],
             "reaction_counts": reactions,
@@ -341,6 +358,22 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
             db.execute("UPDATE groups SET owner_id=?,updated=? WHERE id=?", (target, time.time(), str(group_id)))
             return get_group(db, actor, str(group_id))
 
+    @app.get("/groups/{group_id}/members")
+    def members(group_id: UUID, authorization: str | None = Header(default=None)):
+        """Участники: владелец, админы, затем остальные по имени."""
+        actor = current_profile(authorization)["id"]
+        with connect() as db:
+            get_group(db, actor, str(group_id))
+            rows = db.execute("""SELECT p.id,p.name,p.username,p.avatar_url,p.online_at,m.role,m.joined
+                FROM group_members m JOIN profiles p ON p.id=m.profile_id
+                WHERE m.group_id=? AND p.is_active=1
+                ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, lower(p.name)""",
+                              (str(group_id),)).fetchall()
+            now = time.time()
+            return {"members": [{"id": row["id"], "name": row["name"], "username": row["username"] or "",
+                                 "avatar_url": row["avatar_url"] or "", "role": row["role"], "joined": row["joined"],
+                                 "online": now - (row["online_at"] or 0) < 70} for row in rows]}
+
     @app.get("/groups/{group_id}/messages")
     def messages(group_id: UUID, after: int = Query(default=0, ge=0), limit: int = Query(default=100, ge=1, le=200),
                  authorization: str | None = Header(default=None)):
@@ -374,7 +407,8 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
                                 (str(group_id), actor, client_id, body.text, time.time(), body.reply_to_id))
             row = db.execute("SELECT * FROM group_messages WHERE id=?", (cursor.lastrowid,)).fetchone()
             result = message_json(db, row, actor)
-        fanout(str(group_id), body.text)
+        if not body.media:
+            fanout(str(group_id), body.text, actor)
         group_event(str(group_id), {"kind": "message", "message_id": result["id"]})
         return result
 
@@ -438,6 +472,9 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
     async def media_message(group_id: UUID, message_id: int, request: Request,
                             name: str = Query(min_length=1, max_length=180),
                             caption: str = Header(default="", alias="X-Salom-Caption", max_length=3800),
+                            kind: str = Query(default="file", pattern="^(file|voice|video_note)$"),
+                            duration_ms: int = Query(default=0, ge=0, le=3_600_000),
+                            waveform: str = Query(default="", max_length=200, pattern="^[0-9,]*$"),
                             authorization: str | None = Header(default=None)):
         from urllib.parse import unquote
         actor = current_profile(authorization)["id"]
@@ -451,7 +488,12 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
             get_group(db, actor, group)
             existing = db.execute("SELECT sender_id,text FROM group_messages WHERE id=? AND group_id=?", (message_id, group)).fetchone()
             if existing is None:
-                raise HTTPException(404, "Публикация недоступна")
+                raise HTTPException(404, "Сообщение недоступно")
+            # Вложение прикрепляет только автор сообщения и только один раз.
+            if existing["sender_id"] != actor:
+                raise HTTPException(403, "Вложение может добавить только автор")
+            if db.execute("SELECT 1 FROM group_files WHERE message_id=?", (message_id,)).fetchone():
+                raise HTTPException(409, "Вложение уже добавлено")
         root = media.ROOT / "group"
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if shutil.disk_usage(root).free < 512 * 1024 * 1024 + media.MAX_FILE:
@@ -482,8 +524,9 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
                     raise HTTPException(413, "Лимит вложений — 200 МБ")
                 db.execute("UPDATE group_messages SET text=?,attachment_id=? WHERE id=? AND group_id=?",
                            (text, str(message_id), message_id, group))
-                db.execute("INSERT INTO group_files VALUES(?,?,?,?,?)",
-                           (message_id, title, mime, size, digest.hexdigest()))
+                db.execute("""INSERT INTO group_files(message_id,name,mime,size,sha256,kind,duration_ms,waveform)
+                    VALUES(?,?,?,?,?,?,?,?)""", (message_id, title, mime, size, digest.hexdigest(), kind, duration_ms,
+                                                  ",".join(part for part in waveform.split(",") if part)[:200]))
                 temporary.replace(stored)
                 moved = True
         except BaseException:
@@ -492,7 +535,9 @@ def install_routes(app, connect, current_profile, throttle, push=None, publish=N
             raise
         finally:
             temporary.unlink(missing_ok=True)
-        fanout(group, text or "Новое вложение в группе")
+        fanout(group, text or {"voice": "Голосовое сообщение", "video_note": "Видеосообщение"}.get(kind)
+               or ("Фото" if mime.startswith("image/") else "Вложение"), actor)
+        group_event(group, {"kind": "edit", "message_id": message_id})
         return {"id": message_id}
 
     @app.get("/group-messages/{message_id}/file")

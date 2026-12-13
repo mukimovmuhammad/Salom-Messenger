@@ -42,14 +42,21 @@ internal class CallForegroundService : Service() {
         val callId = intent?.getStringExtra(EXTRA_CALL_ID).orEmpty()
         @Suppress("DEPRECATION")
         val result = intent?.getParcelableExtra<ResultReceiver>("promotion_result")
-        if (callId.isEmpty() || CallSessionManager.current(callId) == null) {
+        // Групповой звонок: id вида «group:<call_id>», живёт в GroupCalls, а не в CallSessionManager.
+        val group = callId.startsWith("group:")
+        if (callId.isEmpty() || (!group && CallSessionManager.current(callId) == null) ||
+            (group && com.mukimov.salom.groups.GroupCalls.active == null)) {
             result?.send(0, null)
             stopSelf(startId)
             return START_NOT_STICKY
         }
         val peerId = intent?.getStringExtra(EXTRA_PEER_ID).orEmpty()
         val peerName = intent?.getStringExtra(EXTRA_PEER_NAME).orEmpty().ifBlank { "Собеседник" }
-        val endIntent = Intent(this, MainActivity::class.java).apply {
+        val endIntent = if (group) Intent(this, MainActivity::class.java).apply {
+            this.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("group_call_end", true)
+            this.data = android.net.Uri.parse("salom://group-call/${callId.removePrefix("group:")}/end")
+        } else Intent(this, MainActivity::class.java).apply {
             this.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("incoming_call_id", callId)
             putExtra("incoming_call_peer", peerId)
@@ -57,7 +64,12 @@ internal class CallForegroundService : Service() {
             putExtra("incoming_call_action", "end")
             this.data = android.net.Uri.parse("salom://call/$callId/end")
         }
-        val openIntent = Intent(endIntent).apply {
+        val openIntent = if (group) Intent(this, MainActivity::class.java).apply {
+            this.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("group_id", peerId)
+            putExtra("group_call_open", true)
+            data = android.net.Uri.parse("salom://group-call/${callId.removePrefix("group:")}/open")
+        } else Intent(endIntent).apply {
             removeExtra("incoming_call_action")
             data = android.net.Uri.parse("salom://call/$callId/open")
         }
@@ -66,7 +78,7 @@ internal class CallForegroundService : Service() {
         val end = PendingIntent.getActivity(this, callId.hashCode(), endIntent, flags)
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification).setColor(androidx.core.content.ContextCompat.getColor(this, R.color.salom_accent))
-            .setContentTitle("Звонок Салом").setContentText(peerName)
+            .setContentTitle(if (group) "Групповой звонок" else "Звонок Салом").setContentText(peerName)
             .setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(open).addAction(0, "Завершить", end).build()
         val cameraAllowed = intent?.getBooleanExtra("with_camera", false) == true &&

@@ -26,8 +26,8 @@ android {
         applicationId 'com.mukimov.salom'
         minSdk 24
         targetSdk 35
-        versionCode 92
-        versionName '0.20.26'
+        versionCode 93
+        versionName '0.20.27'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         if (salomAbi != null) {
             ndk { abiFilters salomAbi }
@@ -92,6 +92,10 @@ dependencies {
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.camera:camera-video:1.4.2'
     implementation 'androidx.camera:camera-view:1.4.2'
+    // Shorts: сжатие видео в H.264 720p на телефоне.
+    implementation 'androidx.media3:media3-transformer:1.8.0'
+    implementation 'androidx.media3:media3-effect:1.8.0'
+    implementation 'androidx.media3:media3-common:1.8.0'
     implementation 'androidx.room:room-runtime:2.8.5'
     implementation 'androidx.room:room-ktx:2.8.5'
     ksp 'androidx.room:room-compiler:2.8.5'

@@ -30,7 +30,6 @@ import com.mukimov.salom.ui.components.surfacePanel
 import com.mukimov.salom.ui.theme.SalomSpace
 import com.mukimov.salom.ui.theme.SalomTheme
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -675,7 +674,6 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         }
     }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), choose)
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), choose)
     val choosePhotos: (List<android.net.Uri>) -> Unit = { uris ->
         if (uris.isNotEmpty()) {
             val previous = selected?.takeIf { it.isAlbumPhoto }?.photos.orEmpty()
@@ -711,7 +709,19 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
         }
     }
 
-    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(12), choosePhotos)
+    // Камера из галереи вложений: снимок пишется во временный файл кэша и прикрепляется как фото.
+    var cameraShot by remember { mutableStateOf<android.net.Uri?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val shot = cameraShot; cameraShot = null
+        if (saved && shot != null) choosePhotos(listOf(shot))
+    }
+    fun openCamera() {
+        val dir = java.io.File(context.cacheDir, "media").apply { mkdirs() }
+        val file = java.io.File(dir, "camera-${System.currentTimeMillis()}.jpg")
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".updates", file)
+        cameraShot = uri
+        runCatching { takePhoto.launch(uri) }.onFailure { cameraShot = null; sendError = "Камера недоступна" }
+    }
 
     fun openLocationMap(id:String) {
         scope.launch {
@@ -1351,12 +1361,9 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
 
     if (attachmentsMenu) AttachmentSheet(
         onDismiss = { attachmentsMenu = false },
-        onPhoto = { attachmentsMenu = false; choosePhotos(listOf(it)) },
-        openPicker = {
-            attachmentsMenu = false
-            pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        },
-        openVideos = { attachmentsMenu = false; pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+        onPhotos = { attachmentsMenu = false; choosePhotos(it) },
+        onSingle = { attachmentsMenu = false; choose(it) },
+        onCamera = { attachmentsMenu = false; openCamera() },
         openFiles = { attachmentsMenu = false; pickFile.launch(arrayOf("*/*")) },
         openLocation = { attachmentsMenu = false; showLocationOptions = true }
     )
@@ -1408,6 +1415,8 @@ internal fun Conversation(person: Person, store: Store, directory: DirectoryClie
             "ringing" -> "cancel"
             else -> "end"
         }
+        // Гудок, пока друг не ответил; рингтон и вибрация, когда звонят мне.
+        com.mukimov.salom.calls.CallSounds(call.state, call.callId)
         CallScreen(
             person.copy(name = call.peerName), status, callDuration, engine,
             showVideo = engineReady && call.video && engine != null,

@@ -1,6 +1,11 @@
 package com.mukimov.salom.calls
 
 import com.mukimov.salom.ui.theme.SalomTheme
+import com.mukimov.salom.ui.theme.SalomSpace
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import com.mukimov.salom.Person
 import com.mukimov.salom.conversation.ChatGlyph
 import com.mukimov.salom.ui.components.Avatar
@@ -32,7 +37,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -61,20 +65,31 @@ internal fun CallScreen(
     showVideo: Boolean, muted: Boolean, speaker: Boolean, camera: Boolean,
     actions: CallScreenActions
 ) {
-    val panel = Color(0xDB262626)
+    // Звонок всегда в тёмной теме: спокойный фон, белый текст.
+    SalomTheme(dark = true) {
+        Dialog(
+            onDismissRequest = { actions.minimize?.invoke() },
+            properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false,
+                dismissOnBackPress = actions.minimize != null, decorFitsSystemWindows = false)
+        ) { CallContent(person, status, duration, engine, showVideo, muted, speaker, camera, actions) }
+    }
+}
+
+/** Содержимое экрана звонка (отдельно от окна — для превью и скриншотов). */
+@Composable
+internal fun CallContent(
+    person: Person, status: String, duration: String?, engine: CallEngine?,
+    showVideo: Boolean, muted: Boolean, speaker: Boolean, camera: Boolean,
+    actions: CallScreenActions
+) {
     var controlsVisible by remember { mutableStateOf(true) }
     var remoteHasFrame by remember(engine) { mutableStateOf(false) }
     val canHide = showVideo && actions.answer == null && duration != null
     val showControls = !canHide || controlsVisible
-    Dialog(
-        onDismissRequest = { actions.minimize?.invoke() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false,
-            dismissOnBackPress = actions.minimize != null, decorFitsSystemWindows = false)
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color(0xFF2B2B2B), Color(0xFF181818), Color(0xFF191919)
-        )))) {
-            val avatarSize = minOf(150.dp, maxHeight / 3, maxWidth / 2).value.toInt().coerceAtLeast(1)
+    val incoming = actions.answer != null
+    run {
+        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val avatarSize = minOf(132.dp, maxHeight / 4, maxWidth / 2.6f).value.toInt().coerceAtLeast(1)
             if (showVideo && engine != null) {
                 AndroidView(factory = { ctx ->
                     CallVideoView(ctx, mirror = false, onFirstFrame = { remoteHasFrame = true })
@@ -84,84 +99,117 @@ internal fun CallScreen(
                     it.release()
                 })
             }
-            if (!showVideo || !remoteHasFrame) {
-                Box(Modifier.align(Alignment.Center).clip(CircleShape)
-                    .background(Color(0xFF353535)).padding(8.dp)) {
-                    Avatar(person, avatarSize)
-                }
-            }
             if (canHide) {
                 Box(Modifier.fillMaxSize().clickable(
                     onClickLabel = if (showControls) "Скрыть управление" else "Показать управление",
                     onClick = { controlsVisible = !controlsVisible }))
             }
-            if (showControls) {
-                if (remoteHasFrame && showVideo) Box(Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0f to Color(0xBF121212), .28f to Color.Transparent,
-                        .68f to Color.Transparent, 1f to Color(0xD9121212))))
-                Box(Modifier.fillMaxWidth().align(Alignment.TopCenter)
+            if (showControls && remoteHasFrame && showVideo) Box(Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = .6f), .3f to Color.Transparent,
+                    .65f to Color.Transparent, 1f to Color.Black.copy(alpha = .7f))))
+            // Верх: свернуть.
+            if (showControls) actions.minimize?.let { minimize ->
+                IconButton(onClick = minimize, modifier = Modifier.align(Alignment.TopStart)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    actions.minimize?.let { minimize ->
-                        IconButton(onClick = minimize, modifier = Modifier.align(Alignment.TopStart)
-                            .semantics { contentDescription = "Свернуть звонок" }) {
-                            ChatGlyph("back", Color.White)
-                        }
-                    }
-                    Column(Modifier.align(Alignment.TopCenter).padding(horizontal = 50.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(person.name, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        duration?.let { Text(it, color = SalomTheme.colors.accent, fontSize = 16.sp) }
-                        Text(status, color = Color(0xFFE1E1E1), fontSize = 13.sp, textAlign = TextAlign.Center)
-                    }
+                    .padding(SalomSpace.sm).semantics { contentDescription = "Свернуть звонок" }) {
+                    ChatGlyph("back", MaterialTheme.colorScheme.onBackground)
                 }
-            } else if (status.startsWith("Восстанавливаем")) {
-                Text(status, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp)
-                    .clip(RoundedCornerShape(16.dp)).background(panel).padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = Color.White, fontSize = 13.sp)
+            }
+            // Центр (без видео): аватарка с мягкими волнами, имя, статус или время.
+            val videoShown = showVideo && remoteHasFrame
+            if (showControls || !videoShown) Column(
+                Modifier.align(if (videoShown) Alignment.TopCenter else Alignment.Center)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .padding(top = if (videoShown) SalomSpace.lg else 0.dp, bottom = if (videoShown) 0.dp else 120.dp)
+                    .padding(horizontal = SalomSpace.xl),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!videoShown) {
+                    CallPulse(active = duration == null, size = avatarSize) { Avatar(person, avatarSize) }
+                    Spacer(Modifier.height(SalomSpace.xl))
+                }
+                Text(person.name, style = SalomTheme.type.display, color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(SalomSpace.xs))
+                Text(duration ?: status, style = SalomTheme.type.body,
+                    color = if (duration != null) SalomTheme.colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center)
+                if (duration != null && status.startsWith("Восстанавливаем")) Text(status, style = SalomTheme.type.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             if (showVideo && engine != null && camera && engine.hasLocalVideo) {
                 DragPreview(engine, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(start = 12.dp, top = 92.dp, end = 12.dp, bottom = if (showControls) 94.dp else 12.dp))
+                    .padding(start = 12.dp, top = 92.dp, end = 12.dp, bottom = if (showControls) 200.dp else 12.dp))
             }
-            if (showControls) {
-                Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 10.dp, vertical = 14.dp)
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(Color(0xEA2E2E2E))
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (actions.answer != null) {
-                        CallControl("phone", "Отклонить", Color(0xFFC83448), hangup = true, onClick = actions.end)
-                        CallControl("phone", if (actions.answerVideo == null) "Ответить" else "Аудио",
-                            Color(0xFF177A4B), onClick = actions.answer)
-                        actions.answerVideo?.let { CallControl("video", "Ответить с видео", Color(0xFF177A4B), onClick = it) }
-                    } else {
-                        actions.mic?.let { CallControl("mic", "Микрофон", panel, selected = muted, off = muted, onClick = it) }
-                        actions.camera?.let { CallControl("video", "Камера", panel, selected = !camera, off = !camera, onClick = it) }
-                        actions.speaker?.let { CallControl("speaker", "Динамик", panel, selected = speaker, onClick = it) }
-                        if (camera) actions.switchCamera?.let { CallControl("switch_camera", "Сменить камеру", panel, onClick = it) }
-                        CallControl("phone", "Завершить", Color(0xFFC83448), hangup = true, onClick = actions.end)
+            if (showControls) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                .padding(horizontal = SalomSpace.xl, vertical = SalomSpace.xl),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                if (incoming) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        CallControl("phone", "Отклонить", SalomTheme.colors.danger, big = true, hangup = true, onClick = actions.end)
+                        actions.answerVideo?.let { CallControl("video", "Видео", SalomTheme.colors.accent, big = true, onClick = it) }
+                        CallControl("phone", "Ответить", SalomTheme.colors.accent, big = true, onClick = actions.answer!!)
                     }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        actions.mic?.let { CallControl("mic", "Микрофон", null, selected = muted, off = muted, onClick = it) }
+                        actions.speaker?.let { CallControl("speaker", "Динамик", null, selected = speaker, onClick = it) }
+                        actions.camera?.let { CallControl("video", "Камера", null, selected = camera, off = !camera, onClick = it) }
+                        if (camera) actions.switchCamera?.let { CallControl("switch_camera", "Повернуть", null, onClick = it) }
+                    }
+                    Spacer(Modifier.height(SalomSpace.xl))
+                    CallControl("phone", "Завершить", SalomTheme.colors.danger, big = true, hangup = true, onClick = actions.end)
                 }
             }
         }
     }
 }
 
+/** Пока идёт вызов — от аватарки расходятся тонкие кольца; после ответа — тишина. */
 @Composable
-private fun CallControl(kind: String, label: String, background: Color,
-    selected: Boolean = false, off: Boolean = false, hangup: Boolean = false, onClick: () -> Unit) {
-    val iconColor = if (selected) SalomTheme.colors.onAccent else Color.White
+private fun CallPulse(active: Boolean, size: Int, content: @Composable () -> Unit) {
+    val accent = SalomTheme.colors.accent
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "callPulse")
+    val wave by transition.animateFloat(initialValue = 0f, targetValue = 1f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing)), label = "wave")
+    Box(Modifier.size((size * 1.5f).dp), contentAlignment = Alignment.Center) {
+        if (active) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val base = size.dp.toPx() / 2
+            listOf(wave, (wave + .5f) % 1f).forEach { phase ->
+                drawCircle(accent.copy(alpha = (1f - phase) * .35f), radius = base + phase * base * .5f,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+            }
+        }
+        content()
+    }
+}
+
+/** Круглая кнопка с подписью снизу. big — «Ответить / Отклонить / Завершить». */
+@Composable
+internal fun CallControl(kind: String, label: String, background: Color?,
+    selected: Boolean = false, off: Boolean = false, hangup: Boolean = false, big: Boolean = false, onClick: () -> Unit) {
+    val neutral = MaterialTheme.colorScheme.onBackground.copy(alpha = .12f)
     val fill by androidx.compose.animation.animateColorAsState(
-        if (selected) SalomTheme.colors.accent else background, label = "callControl")
-    Box(Modifier.size(48.dp).clip(CircleShape).background(fill)
-        .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center) {
-        Box(Modifier.rotate(if (hangup) 135f else 0f)) { ChatGlyph(kind, iconColor) }
-        if (off) Box(Modifier.rotate(-42f).size(width = 24.dp, height = 2.dp).background(iconColor))
+        background ?: if (selected) MaterialTheme.colorScheme.onBackground else neutral, label = "callControl")
+    val iconColor = when {
+        background != null -> Color.White
+        selected -> MaterialTheme.colorScheme.background
+        else -> MaterialTheme.colorScheme.onBackground
+    }
+    val pressed = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val isPressed by pressed.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (isPressed) .92f else 1f, label = "press")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(if (big) 68.dp else 56.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(CircleShape).background(fill)
+            .clickable(pressed, LocalIndication.current, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.rotate(if (hangup) 135f else 0f)) { ChatGlyph(kind, iconColor) }
+            if (off) Box(Modifier.rotate(-42f).size(width = 24.dp, height = 2.dp).background(iconColor))
+        }
+        Spacer(Modifier.height(SalomSpace.xs))
+        Text(label, style = SalomTheme.type.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

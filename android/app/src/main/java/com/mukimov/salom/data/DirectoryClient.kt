@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.Response
@@ -35,13 +36,15 @@ internal class DirectoryException(message: String, val status: Int = 0, val netw
 internal data class ConversationPreview(val account: SalomAccount, val lastText: String, val unreadCount: Int = 0, val lastMessageAt: Long = 0)
 internal data class MessageEvent(val id: Long, val messageId: Long, val kind: String, val message: Message? = null)
 internal data class MessageBatch(val messages: List<Message>, val receipts: Map<Long, String>, val events: List<MessageEvent>, val hasMore: Boolean, val clearedThrough: Long)
-internal data class RealtimeEvent(val type: String, val connected: Boolean = false, val online: Boolean? = null, val typing: Boolean? = null, val callId: String? = null, val peerId: String? = null, val callerName: String? = null, val state: String? = null, val signalKind: String? = null, val signalPayload: JSONObject? = null, val video: Boolean = false, val message: Message? = null, val groupId: String? = null, val groupKind: String? = null)
+internal data class RealtimeEvent(val type: String, val connected: Boolean = false, val online: Boolean? = null, val typing: Boolean? = null, val callId: String? = null, val peerId: String? = null, val callerName: String? = null, val state: String? = null, val signalKind: String? = null, val signalPayload: JSONObject? = null, val video: Boolean = false, val message: Message? = null, val groupId: String? = null, val groupKind: String? = null, val raw: JSONObject? = null)
 
 internal data class GroupSummary(
     val id: String,
     val title: String,
     val description: String = "",
     val members: Int = 1,
+    /** Моя роль: owner / admin / member. */
+    val myRole: String = "member",
 )
 
 internal data class GroupMessage(
@@ -58,7 +61,18 @@ internal data class GroupMessage(
     val replyText: String? = null,
     val attachmentName: String? = null,
     val attachmentMime: String? = null,
+    val senderUsername: String = "",
+    val senderAvatar: String = "",
+    /** Вложение (фото, файл, голосовое, кружок). id = id сообщения, kind = «group» для скачивания. */
+    val attachment: Attachment? = null,
+    val replySenderName: String? = null,
+    val replyAttachmentMime: String? = null,
+    val edited: Boolean = false,
 )
+
+/** Участник группы. role: owner / admin / member. */
+internal data class GroupMember(val id: String, val name: String, val username: String, val avatarUrl: String,
+    val role: String, val online: Boolean)
 
 /** Private installation/session credential for the Salom API. Google sign-in uses AuthClient. */
 internal class DirectoryClient(context: Context) {
@@ -218,7 +232,7 @@ internal class DirectoryClient(context: Context) {
 
     private fun groupSummary(json: JSONObject) = GroupSummary(
         json.getString("id"), json.getString("title"), json.optString("description"),
-        json.optInt("members", 1),
+        json.optInt("members", 1), json.optString("my_role", "member").ifBlank { "member" },
     )
 
     private fun groupMessage(json: JSONObject): GroupMessage {
@@ -242,6 +256,18 @@ internal class DirectoryClient(context: Context) {
             replyText = reply?.optString("text"),
             attachmentName = attachment?.optString("name"),
             attachmentMime = attachment?.optString("mime"),
+            senderUsername = json.optString("sender_username"),
+            senderAvatar = json.optString("sender_avatar"),
+            attachment = attachment?.let { file ->
+                val kind = file.optString("kind", "file")
+                Attachment(id.toString(), file.optString("name", "Файл"), file.optString("mime", "application/octet-stream"),
+                    file.optLong("size"), kind = if (kind == "voice") "group_voice" else "group",
+                    durationMs = file.optLong("duration_ms"),
+                    waveform = file.optJSONArray("waveform")?.let { array -> (0 until array.length()).map { array.optInt(it).coerceIn(0, 100) } }.orEmpty())
+            },
+            replySenderName = reply?.optString("sender_name")?.takeIf { it.isNotBlank() && it != "null" },
+            replyAttachmentMime = reply?.optString("attachment_mime")?.takeIf { it.isNotBlank() && it != "null" },
+            edited = !json.isNull("edited_at"),
         )
     }
 
@@ -267,6 +293,23 @@ internal class DirectoryClient(context: Context) {
         profileId?.let { body.put("profile_id", it) }
         username?.let { body.put("username", it) }
         groupSummary(request("groups/$groupId/members", body, "POST"))
+    }
+
+    suspend fun groupMembers(groupId: String): List<GroupMember> = withContext(Dispatchers.IO) {
+        val array = request("groups/$groupId/members").getJSONArray("members")
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            GroupMember(item.getString("id"), item.optString("name"), item.optString("username"),
+                item.optString("avatar_url"), item.optString("role", "member"), item.optBoolean("online"))
+        }
+    }
+
+    suspend fun removeGroupMember(groupId: String, profileId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("groups/$groupId/members/$profileId", method = "DELETE")
+    }
+
+    suspend fun setGroupRole(groupId: String, profileId: String, admin: Boolean): JSONObject = withContext(Dispatchers.IO) {
+        request("groups/$groupId/members/$profileId/role", JSONObject().put("role", if (admin) "admin" else "member"))
     }
 
     suspend fun groupMessages(groupId: String, after: Long = 0, limit: Int = 100): Pair<List<GroupMessage>, Boolean> = withContext(Dispatchers.IO) {
@@ -395,7 +438,7 @@ internal class DirectoryClient(context: Context) {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val data = runCatching { JSONObject(text) }.getOrNull() ?: return
                 val type = data.optString("type")
-                if (type in setOf("message", "typing", "presence", "sync", "ready", "subscribed", "call_invite", "call_state", "call_signal", "group_event")) trySend(RealtimeEvent(
+                if (type in setOf("message", "typing", "presence", "sync", "ready", "subscribed", "call_invite", "call_state", "call_signal", "group_event", "group_call_signal")) trySend(RealtimeEvent(
                     type, connected = type == "subscribed", online = data.optBoolean("online").takeIf { data.has("online") },
                     typing = data.optBoolean("typing").takeIf { data.has("typing") }, callId = data.optString("call_id").takeIf { it.isNotBlank() },
                     peerId = data.optString("peer_id").takeIf { it.isNotBlank() }, callerName = data.optString("caller_name").takeIf { it.isNotBlank() },
@@ -403,7 +446,8 @@ internal class DirectoryClient(context: Context) {
                     signalPayload = data.optJSONObject("payload"), video = data.optString("mode") == "video",
                     message = if (type == "message") data.optJSONObject("message")?.let { runCatching { message(it) }.getOrNull() } else null,
                     groupId = data.optString("group_id").takeIf { it.isNotBlank() },
-                    groupKind = data.optString("kind").takeIf { it.isNotBlank() }))
+                    groupKind = data.optString("kind").takeIf { it.isNotBlank() },
+                    raw = if (type.startsWith("group_")) data else null))
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { if (activeRealtime === webSocket) activeRealtime = null; trySend(RealtimeEvent("closed", connected = false)); close() }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { if (activeRealtime === webSocket) activeRealtime = null; trySend(RealtimeEvent("disconnected", connected = false)); close() }
@@ -501,6 +545,24 @@ internal class DirectoryClient(context: Context) {
             })
         }
 
+    /** Фото публикации канала для уведомления: не больше 8 МБ, уменьшенное до ~1080 px. */
+    internal fun channelPostImage(postId: String): android.graphics.Bitmap? {
+        if (!Regex("[0-9a-f-]{36}").matches(postId)) return null
+        val connection = URL("https://mukimov.site/salom/api/channel-posts/$postId/file").openConnection() as HttpURLConnection
+        return try {
+            connection.connectTimeout = 6000; connection.readTimeout = 8000
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            if (connection.responseCode != 200 || connection.contentLengthLong > 8L * 1024 * 1024) return null
+            val bytes = connection.inputStream.use { it.readBytes() }
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 1080) sample *= 2
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (_: Exception) { null } finally { connection.disconnect() }
+    }
+
     /** Загрузка своей истории: фото JPEG или видео MP4 (до 40 МБ, до 120 с). */
     internal suspend fun uploadStory(storyId: String, kind: String, durationMs: Long, mime: String, file: java.io.File,
         progress: (Float) -> Unit = {}) {
@@ -525,6 +587,38 @@ internal class DirectoryClient(context: Context) {
         }
         val request = mediaRequest("stories?story_id=$storyId&kind=$kind&duration_ms=$durationMs").post(body).build()
         transfer(request, "Не удалось опубликовать историю. Проверь интернет и повтори") { }
+    }
+
+    /** Shorts: видео MP4 от имени канала; описание — URL-кодированным заголовком. Потом — обложка JPEG. */
+    internal suspend fun uploadShort(channelId: String, shortId: String, durationMs: Long, width: Int, height: Int,
+        description: String, file: java.io.File, poster: java.io.File?, progress: (Float) -> Unit = {}) {
+        val size = file.length()
+        if (size <= 0) throw DirectoryException("Файл видео пустой")
+        val body = object : okhttp3.RequestBody() {
+            override fun contentType() = "video/mp4".toMediaTypeOrNull()
+            override fun contentLength() = size
+            override fun writeTo(sink: okio.BufferedSink) {
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                        total += count
+                        progress(total.toFloat() / size)
+                    }
+                }
+            }
+        }
+        val text = java.net.URLEncoder.encode(description, "UTF-8").replace("+", "%20")
+        val request = mediaRequest("channels/$channelId/shorts?short_id=$shortId&duration_ms=$durationMs&width=$width&height=$height")
+            .header("X-Salom-Description", text).post(body).build()
+        transfer(request, "Не удалось опубликовать видео. Проверь интернет и повтори") { }
+        if (poster != null && poster.length() > 0) runCatching {
+            val image = poster.readBytes().toRequestBody("image/jpeg".toMediaTypeOrNull())
+            transfer(mediaRequest("shorts/$shortId/poster").put(image).build(), "Обложка не загрузилась") { }
+        }
     }
 
     internal suspend fun uploadAttachment(peer: String, attachment: Attachment, file: java.io.File, progress: (Float) -> Unit = {}): Attachment {
@@ -568,6 +662,23 @@ internal class DirectoryClient(context: Context) {
         }
     }
 
+    /**
+     * Вложение в группу: сначала сообщение-заготовка (media = true, без push), затем файл.
+     * kind: file / voice / video_note; у голосового — длительность и волна.
+     */
+    internal suspend fun sendGroupMedia(groupId: String, attachment: Attachment, caption: String, file: java.io.File,
+        replyToId: Long? = null): GroupMessage {
+        val kind = when { attachment.kind == "voice" -> "voice"; attachment.isVideoNote -> "video_note"; else -> "file" }
+        val body = JSONObject().put("text", caption.ifBlank { attachment.name }).put("client_id", attachment.id).put("media", true)
+        if (replyToId != null) body.put("reply_to_id", replyToId)
+        val created = withContext(Dispatchers.IO) { groupMessage(request("groups/$groupId/messages", body, "POST")) }
+        val path = "groups/$groupId/messages/${created.id}/media?name=" + URLEncoder.encode(attachment.name, "UTF-8") +
+            "&kind=$kind&duration_ms=${attachment.durationMs}&waveform=" + attachment.waveform.joinToString(",")
+        val request = mediaRequest(path).header("X-Salom-Caption", android.net.Uri.encode(caption)).post(file.asRequestBody()).build()
+        transfer(request, "Не удалось отправить вложение") { Unit }
+        return created
+    }
+
     internal suspend fun publishChannelFile(channel: String, attachment: Attachment, caption: String, file: java.io.File) {
         val path = "channels/$channel/media-posts/${attachment.id}?name=" + URLEncoder.encode(attachment.name, "UTF-8")
         val request = mediaRequest(path).header("X-Salom-Caption", android.net.Uri.encode(caption))
@@ -603,7 +714,11 @@ internal class DirectoryClient(context: Context) {
     }
 
     internal suspend fun downloadAttachment(attachment: Attachment, file: java.io.File, progress: (Float) -> Unit) {
-        val path = if (attachment.kind == "channel") "channel-posts/${attachment.id}/file" else "attachments/${attachment.id}"
+        val path = when (attachment.kind) {
+            "channel" -> "channel-posts/${attachment.id}/file"
+            "group", "group_voice" -> "group-messages/${attachment.id}/file"
+            else -> "attachments/${attachment.id}"
+        }
         transfer(mediaRequest(path).build(), "Не удалось скачать файл. Проверь интернет и повтори") { response ->
             val temporary = java.io.File(file.parentFile, "${attachment.id}.${UUID.randomUUID()}.part")
             val digest = java.security.MessageDigest.getInstance("SHA-256")

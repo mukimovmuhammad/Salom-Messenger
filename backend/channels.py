@@ -101,13 +101,17 @@ CREATE TABLE IF NOT EXISTS channel_notify_prefs (
 
 
 def install_routes(app, connect, current_profile, throttle, push=None):
-    def fanout(channel_id, body):
+    def fanout(channel_id, body, post_id="", image=False):
+        """Push подписчикам с включённым колокольчиком: название канала, @username автора, текст, фото."""
         if push is None:
             return
         try:
             with connect() as db:
+                owner = db.execute("""SELECT c.owner_id,p.username FROM channels c JOIN profiles p ON p.id=c.owner_id
+                    WHERE c.id=?""", (channel_id,)).fetchone()
                 subs = [row["profile_id"] for row in db.execute(
-                    "SELECT profile_id FROM channel_subscriptions WHERE channel_id=?", (channel_id,)).fetchall()]
+                    "SELECT profile_id FROM channel_subscriptions WHERE channel_id=?", (channel_id,)).fetchall()
+                    if not owner or row["profile_id"] != owner["owner_id"]]
                 if subs:
                     placeholders = ",".join("?" for _ in subs)
                     disabled = {row["profile_id"] for row in db.execute(
@@ -117,7 +121,10 @@ def install_routes(app, connect, current_profile, throttle, push=None):
                 title_row = db.execute("SELECT title FROM channels WHERE id=?", (channel_id,)).fetchone()
                 title = title_row["title"] if title_row else "Канал"
             if subs:
-                threading.Thread(target=push.notify_channels, args=(subs, title, body, channel_id), daemon=True).start()
+                extra = {"post_id": post_id, "username": (owner["username"] or "") if owner else "",
+                         "created": str(time.time()), "image": "1" if image else "0"}
+                threading.Thread(target=push.notify_channels, args=(subs, title, body, channel_id, extra),
+                                 daemon=True).start()
         except Exception:
             pass
     info = """SELECT c.id,c.owner_id,c.title,c.description,c.category,c.created,
@@ -203,7 +210,12 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         with connect() as db:
             row = db.execute(info + " WHERE c.owner_id=? ORDER BY is_main DESC,c.created,c.id LIMIT 1",
                              (actor, actor, str(profile_id))).fetchone()
-        return {"channel": public(row) if row else None}
+            posts = db.execute("SELECT COUNT(*) AS n FROM channel_posts WHERE channel_id=?",
+                               (row["id"],)).fetchone()["n"] if row else 0
+            # Сколько каналов читает человек — только про себя: чужие подписки не раскрываем.
+            subscriptions = db.execute("SELECT COUNT(*) AS n FROM channel_subscriptions WHERE profile_id=?",
+                                       (actor,)).fetchone()["n"] if str(profile_id) == actor else None
+        return {"channel": public(row) if row else None, "posts": posts, "subscriptions": subscriptions}
 
     @app.put("/channels/{channel_id}/image")
     async def put_image(channel_id: UUID, request: Request, kind: ImageKind,
@@ -315,7 +327,7 @@ def install_routes(app, connect, current_profile, throttle, push=None):
                 raise HTTPException(403, "Публиковать может владелец канала")
             post_id = str(uuid4())
             db.execute("INSERT INTO channel_posts VALUES(?,?,?,?)", (post_id, str(channel_id), body.text, time.time()))
-        fanout(str(channel_id), body.text)
+        fanout(str(channel_id), body.text, post_id)
         return {"id": post_id}
 
     @app.post("/channels/{channel_id}/media-posts/{post_id}", status_code=201)
@@ -378,7 +390,8 @@ def install_routes(app, connect, current_profile, throttle, push=None):
                 db.execute("INSERT INTO channel_files VALUES(?,?,?,?,?)", (post, title, mime, size, digest.hexdigest()))
                 temporary.replace(stored)
                 moved = True
-                fanout(channel, text or "Новая публикация с вложением")
+                fanout(channel, text or ("Новое фото" if mime.startswith("image/") else "Новая публикация с вложением"),
+                       post, mime.startswith("image/"))
         except BaseException:
             if moved:
                 stored.unlink(missing_ok=True)
@@ -422,14 +435,42 @@ def install_routes(app, connect, current_profile, throttle, push=None):
     @app.get("/channel-posts/{post_id}/comments")
     def comments(post_id: UUID, offset: int = Query(default=0, ge=0, le=10000),
                  authorization: str | None = Header(default=None)):
-        current_profile(authorization)
+        actor = current_profile(authorization)["id"]
         with connect() as db:
             check_post(db, str(post_id))
-            rows = db.execute("""SELECT comment.id,comment.body,comment.created,profile.name AS author
+            rows = db.execute("""SELECT comment.id,comment.body,comment.created,comment.edited,profile.name AS author,
+                CASE WHEN comment.profile_id=? THEN 1 ELSE 0 END AS mine
                 FROM channel_comments comment JOIN profiles profile ON profile.id=comment.profile_id
                 WHERE comment.post_id=? AND profile.is_active=1
-                ORDER BY comment.created DESC,comment.id DESC LIMIT 31 OFFSET ?""", (str(post_id), offset)).fetchall()
+                ORDER BY comment.created DESC,comment.id DESC LIMIT 31 OFFSET ?""", (actor, str(post_id), offset)).fetchall()
             return {"comments": [dict(row) for row in rows[:30]], "has_more": len(rows) > 30}
+
+    def own_comment(db, comment_id: str, actor: str):
+        """Комментарий меняет и удаляет только его автор (владелец канала — нет)."""
+        row = db.execute("SELECT profile_id,post_id FROM channel_comments WHERE id=?", (comment_id,)).fetchone()
+        if row is None:
+            raise HTTPException(404, "Комментарий не найден")
+        if row["profile_id"] != actor:
+            raise HTTPException(403, "Можно менять только свои комментарии")
+        check_post(db, row["post_id"])
+
+    @app.put("/channel-comments/{comment_id}")
+    def edit_comment(comment_id: UUID, body: ChannelText, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        throttle("channel-comment-edit:" + actor, limit=30)
+        with connect() as db:
+            own_comment(db, str(comment_id), actor)
+            edited = time.time()
+            db.execute("UPDATE channel_comments SET body=?,edited=? WHERE id=?", (body.text, edited, str(comment_id)))
+        return {"id": str(comment_id), "body": body.text, "edited": edited}
+
+    @app.delete("/channel-comments/{comment_id}")
+    def delete_comment(comment_id: UUID, authorization: str | None = Header(default=None)):
+        actor = current_profile(authorization)["id"]
+        with connect() as db:
+            own_comment(db, str(comment_id), actor)
+            db.execute("DELETE FROM channel_comments WHERE id=?", (str(comment_id),))
+        return {"ok": True}
 
     @app.post("/channel-posts/{post_id}/comments", status_code=201)
     def comment(post_id: UUID, body: ChannelText, authorization: str | None = Header(default=None)):
@@ -438,6 +479,6 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         with connect() as db:
             check_post(db, str(post_id))
             comment_id = str(uuid4())
-            db.execute("INSERT INTO channel_comments VALUES(?,?,?,?,?)",
+            db.execute("INSERT INTO channel_comments(id,post_id,profile_id,body,created) VALUES(?,?,?,?,?)",
                        (comment_id, str(post_id), actor, body.text, time.time()))
         return {"id": comment_id}

@@ -80,8 +80,14 @@ internal class MediaFiles(private val context: Context, internal val directory: 
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
             if (it.moveToFirst()) { name = it.getString(0).orEmpty().take(180).ifBlank { "Файл" }; if (!it.isNull(1)) declared = it.getLong(1) }
         }
+        var mime = context.contentResolver.getType(uri)
+        // Файл из своего проводника (file://): имя, размер и тип берём у самого файла.
+        if (uri.scheme == "file") uri.path?.let { java.io.File(it) }?.let { local ->
+            name = local.name.take(180).ifBlank { "Файл" }; declared = local.length()
+            mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(local.extension.lowercase())
+        }
         if (declared > MAX_FILE) throw DirectoryException("Максимальный размер файла — 25 МБ")
-        val initial = Attachment(UUID.randomUUID().toString(), name, context.contentResolver.getType(uri) ?: "application/octet-stream", 0, local = durable)
+        val initial = Attachment(UUID.randomUUID().toString(), name, mime ?: "application/octet-stream", 0, local = durable)
         val file = target(initial)
         try {
             val input = context.contentResolver.openInputStream(uri) ?: throw DirectoryException("Не удалось открыть файл")
@@ -136,6 +142,9 @@ internal class MediaFiles(private val context: Context, internal val directory: 
             if (draft.isFile && draft.length() == attachment.size) return@withContext draft
             throw DirectoryException("Локальный файл недоступен")
         }
+        // Черновик вложения (ещё не отправлен) читаем на месте: перенос в received-media
+        // убирал файл из-под отправки — «Файл вложения уже недоступен».
+        if (draft.isFile && attachment.size > 0 && draft.length() == attachment.size) return@withContext draft
         val file = received.destination(attachment.id)
         MediaDiskCache.gate(file).withLock {
             if (!received.reuse(attachment.id, attachment.size, file)) {

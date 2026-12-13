@@ -39,7 +39,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syncError: String?, dark: Boolean,
-    onDark: (Boolean) -> Unit, onSettings: () -> Unit, onLogout: () -> Unit, onVerify: () -> Unit, onChanged: () -> Unit, onChannels: () -> Unit) {
+    onDark: (Boolean) -> Unit, onSettings: () -> Unit, onLogout: () -> Unit, onVerify: () -> Unit, onChanged: () -> Unit, onChannels: () -> Unit,
+    onAllChannels: () -> Unit = onChannels) {
     var edit by remember { mutableStateOf(false) }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     val name = remember(version) { store.text("name", "Твой профиль") }
@@ -181,7 +182,7 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
                 }
             }
 
-            com.mukimov.salom.channels.MainChannelSection(directory, directory.ownId,
+            com.mukimov.salom.channels.OwnChannelSection(directory, onCreate = onChannels,
                 modifier = Modifier.padding(top = SalomSpace.md))
             Spacer(Modifier.height(SalomSpace.md))
             SalomCard {
@@ -192,6 +193,8 @@ internal fun Profile(store: Store, version: Int, directory: DirectoryClient, syn
                 ProfileAction("Аккаунт и вход", "person", minHeight = 54, onClick = { showAccount = true })
                 ProfileDivider()
                 ProfileAction("Мои каналы", "channels", minHeight = 54, onClick = onChannels)
+                ProfileDivider()
+                ProfileAction("Все каналы", "channels", minHeight = 54, onClick = onAllChannels)
                 ProfileDivider()
                 ProfileAction("Настройки", "settings", minHeight = 54, onClick = onSettings)
             }

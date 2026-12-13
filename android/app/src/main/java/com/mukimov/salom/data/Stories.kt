@@ -97,10 +97,39 @@ internal object StoryFeed {
     var people by mutableStateOf<List<StoryPerson>>(emptyList())
         private set
     private var extra by mutableStateOf<Map<String, StoryPerson?>>(emptyMap())
+    /** Истории, которые я уже открыл на этом телефоне (свои сервер не отмечает — себя не считаем). */
+    private var seen: Set<String> = emptySet()
+    private var prefs: android.content.SharedPreferences? = null
 
-    fun update(latest: List<StoryPerson>) { if (latest != people) people = latest }
+    fun attach(context: android.content.Context) {
+        if (prefs != null) return
+        prefs = context.applicationContext.getSharedPreferences("salom_stories", android.content.Context.MODE_PRIVATE)
+        seen = prefs?.getStringSet("seen", emptySet()).orEmpty().toSet()
+    }
 
-    fun remember(profileId: String, person: StoryPerson?) { extra = extra + (profileId to person) }
+    private fun withSeen(person: StoryPerson): StoryPerson {
+        if (person.stories.none { it.id in seen && !it.viewed }) return person
+        val items = person.stories.map { if (it.id in seen) it.copy(viewed = true) else it }
+        return person.copy(stories = items, allViewed = items.all { it.viewed })
+    }
+
+    fun update(latest: List<StoryPerson>) {
+        val merged = latest.map(::withSeen)
+        if (merged != people) people = merged
+        // Забываем отметки об историях, которых уже нет в ленте (истекли или удалены).
+        val alive = latest.flatMap { person -> person.stories.map { it.id } }.toSet()
+        if (seen.any { it !in alive }) { seen = seen.filter { it in alive }.toSet(); prefs?.edit()?.putStringSet("seen", seen)?.apply() }
+    }
+
+    /** История удалена: убираем сразу, не дожидаясь сервера. */
+    fun remove(storyId: String) {
+        fun drop(person: StoryPerson): StoryPerson? = person.stories.filter { it.id != storyId }
+            .takeIf { it.isNotEmpty() }?.let { person.copy(stories = it, allViewed = it.all { item -> item.viewed }) }
+        people = people.mapNotNull(::drop)
+        extra = extra.mapValues { (_, person) -> person?.let(::drop) }
+    }
+
+    fun remember(profileId: String, person: StoryPerson?) { extra = extra + (profileId to person?.let(::withSeen)) }
 
     fun person(profileId: String): StoryPerson? =
         people.firstOrNull { it.owner.id == profileId } ?: extra[profileId]
@@ -114,6 +143,7 @@ internal object StoryFeed {
 
     /** История просмотрена: кольцо сразу становится серым, не дожидаясь сервера. */
     fun markViewed(storyId: String) {
+        if (storyId !in seen) { seen = seen + storyId; prefs?.edit()?.putStringSet("seen", seen)?.apply() }
         fun mark(person: StoryPerson): StoryPerson {
             if (person.stories.none { it.id == storyId && !it.viewed }) return person
             val items = person.stories.map { if (it.id == storyId) it.copy(viewed = true) else it }

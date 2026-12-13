@@ -1,5 +1,9 @@
 package com.mukimov.salom
 
+import com.mukimov.salom.ui.theme.SalomThemeMode
+import com.mukimov.salom.ui.theme.SalomTextSize
+import com.mukimov.salom.ui.theme.SalomFonts
+import com.mukimov.salom.settings.AppearanceChoice
 import com.mukimov.salom.data.isConnection
 import com.mukimov.salom.data.Connection
 import com.mukimov.salom.auth.AuthClient
@@ -60,7 +64,18 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
     var securingAccount by remember { mutableStateOf(false) }
     var directoryError by remember { mutableStateOf<String?>(null) }
     var signedIn by remember { mutableStateOf(store.text("signed_in") == "yes") }
-    var dark by remember { mutableStateOf(store.text("dark", "yes") == "yes") }
+    // Тема: «yes» тёмная, «no» светлая, «system» — как в Android.
+    var themeMode by remember { mutableStateOf(store.text("dark", SalomThemeMode.DARK)) }
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = if (themeMode == SalomThemeMode.SYSTEM) systemDark else themeMode == SalomThemeMode.DARK
+    var fontId by remember { mutableStateOf(store.text("app_font", "system")) }
+    var textStep by remember { mutableIntStateOf(store.text("text_step", "0").toIntOrNull()?.coerceIn(-2, 2) ?: 0) }
+    val textScale by androidx.compose.animation.core.animateFloatAsState(SalomTextSize.scale(textStep),
+        androidx.compose.animation.core.tween(260), label = "textScale")
+    val appearance = AppearanceChoice(
+        themeMode, { themeMode = it; store.save("dark", it) },
+        fontId, { fontId = it; store.save("app_font", it) },
+        textStep, { textStep = it; store.save("text_step", it.toString()) })
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (tab == 5) tab = 0 }
     LaunchedEffect(Unit) { Connection.start(context) }
@@ -68,6 +83,8 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
     var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.MENU) }
     var settingsReturnTab by rememberSaveable { mutableIntStateOf(0) }
     var activeChat by remember { mutableStateOf<Person?>(null) }
+    // Открытая группа — во весь экран, как личный чат (без нижнего меню).
+    var activeGroup by remember { mutableStateOf<com.mukimov.salom.data.GroupSummary?>(null) }
     var lightWallpaper by rememberSaveable { mutableStateOf(store.text("chat_wallpaper_light", "mountains")) }
     var darkWallpaper by rememberSaveable { mutableStateOf(store.text("chat_wallpaper_dark", "mountains")) }
     val chatWallpaper = if (dark) darkWallpaper else lightWallpaper
@@ -114,6 +131,10 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
                 activeChat = Person(call.peerId, call.peerName, call.peerName.take(1).uppercase(), AvatarDefault, "Звонок", avatarUrl = "")
             }
         }
+    }
+    // Push канала: экран каналов теперь не во вкладках — открываем его сами.
+    LaunchedEffect(com.mukimov.salom.channels.ChannelLinks.pending, signedIn) {
+        if (signedIn && com.mukimov.salom.channels.ChannelLinks.pending != null) { activeChat = null; activeGroup = null; tab = 4 }
     }
     LaunchedEffect(openChannels, signedIn) {
         if (signedIn && openChannels) {
@@ -178,7 +199,7 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
         }
         onProfileLinkHandled(request)
     }
-    val changeTheme: (Boolean) -> Unit = { dark = it; store.save("dark", if (it) "yes" else "no") }
+    val changeTheme: (Boolean) -> Unit = { appearance.onThemeMode(if (it) SalomThemeMode.DARK else SalomThemeMode.LIGHT) }
     val logout: () -> Unit = {
         appScope.launch { AuthClient(context, directory).logout(); activeChat = null; signedIn = false; securingAccount = false; tab = 0 }
     }
@@ -194,8 +215,10 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
             }
         }
     }
-    SalomTheme(dark) {
+    SalomTheme(dark, font = SalomFonts.byId(fontId).family.takeUnless { fontId == "system" }, textScale = textScale) {
             val scheme = MaterialTheme.colorScheme
+            // Окно группового звонка — поверх любого экрана, пока звонок развёрнут.
+            com.mukimov.salom.groups.GroupCallScreen()
             Surface(Modifier.fillMaxSize(), color = scheme.background) {
             Box(Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).imePadding()) {
@@ -211,8 +234,13 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
                         store.save(if (dark) "chat_wallpaper_dark" else "chat_wallpaper_light", value)
                     }) { activeChat = null }
                 }
+            } else if (activeGroup != null) {
+                key(activeGroup!!.id) {
+                    com.mukimov.salom.groups.GroupChatScreen(directory, activeGroup!!,
+                        onOpenPerson = { person -> activeGroup = null; activeChat = person }) { activeGroup = null }
+                }
             } else {
-                val tabs = listOf(0 to "Чаты", 4 to "Каналы", 2 to "Настройки", 3 to "Профиль")
+                val tabs = listOf(0 to "Чаты", 6 to "Shorts", 2 to "Настройки", 3 to "Профиль")
                 Scaffold(containerColor = scheme.background, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = {
                     SalomBottomBar(tabs, tab) { index ->
                         if (index == 4) myChannels = false
@@ -240,17 +268,19 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
                                     TextButton(onClick = { settingsPage = SettingsPage.UPDATES; settingsReturnTab = 0; tab = 2 },
                                         modifier = Modifier.fillMaxWidth()) { Text("Доступно обновление Салома →") }
                                 }
-                                Box(Modifier.weight(1f)) { Chats(context, store, accounts, directory, openAccount, { activeChat = it }, { tab = 1 }, { tab = 3 }) }
+                                Box(Modifier.weight(1f)) { Chats(context, store, accounts, directory, openAccount, { activeChat = it }, { tab = 1 }, { tab = 3 }, onOpenGroup = { activeGroup = it }) }
                             }
                             1 -> Column {
                                 BackHandler(enabled = tab == 1) { tab = 0 }
                                 TextButton(onClick = { tab = 0 }) { Text("Назад") }
                                 Box(Modifier.weight(1f)) { PhoneContacts(context, accounts, openAccount) }
                             }
-                            4 -> ChannelScreen(directory, dark, myChannels, visible = tab == page) {
-                                tab = if (myChannels) 3 else 0
+                            // Каналы открываются из профиля («Мои каналы», «Все каналы») и по push; выход — в профиль.
+                            4 -> key(myChannels) { ChannelScreen(directory, dark, myChannels, visible = tab == page) {
+                                tab = 3
                                 myChannels = false
-                            }
+                            } }
+                            6 -> com.mukimov.salom.shorts.ShortsScreen(directory, onCreateChannel = { myChannels = true; tab = 4 })
                             2 -> Settings(updater, store, directory, profileVersion, dark, changeTheme,
                                 lightWallpaper, darkWallpaper,
                                 { lightWallpaper = it; store.save("chat_wallpaper_light", it) },
@@ -258,12 +288,13 @@ internal fun SalomApp(context: Context, updater: AppUpdater, notificationPeer: S
                                 settingsPage,
                                 onPage = { settingsPage = it }, onExit = { tab = settingsReturnTab }, onProfile = { tab = 3 },
                                 onVerify = { securingAccount = true },
-                                active = tab == 2)
+                                active = tab == 2, appearance = appearance)
                             else -> Profile(store, profileVersion, directory, directoryError, dark, changeTheme,
                                 onSettings = { settingsPage = SettingsPage.MENU; settingsReturnTab = 3; tab = 2 },
                                 onLogout = logout, onVerify = { securingAccount = true },
                                 onChanged = { directoryError = null; profileVersion++ },
-                                onChannels = { myChannels = true; tab = 4 })
+                                onChannels = { myChannels = true; tab = 4 },
+                                onAllChannels = { myChannels = false; tab = 4 })
                         }
                     }
                 }

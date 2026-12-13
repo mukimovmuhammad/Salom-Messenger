@@ -125,6 +125,7 @@ class SalomMessagingService : FirebaseMessagingService() {
         }
         if (message.data["type"] == "missed_call") { showMissedCall(message.data); return }
         if (message.data["type"] == "channel") { showChannelNotification(message.data); return }
+        if (message.data["type"] == "group") { showGroupNotification(message.data); return }
         val peerId = message.data["peer_id"]?.takeIf(::notificationUuid) ?: return
         val messageId = message.data["message_id"]?.toLongOrNull()?.takeIf { it > 0 } ?: return
         val manager = NotificationManagerCompat.from(this)
@@ -217,6 +218,27 @@ class SalomMessagingService : FirebaseMessagingService() {
         catch (_: SecurityException) { /* Notification permission can change while FCM is being handled. */ }
     }
 
+    /** Новое сообщение в группе: «Название группы» / «Имя: текст», тап открывает чаты. */
+    private fun showGroupNotification(data: Map<String, String>) {
+        val groupId = data["group_id"]?.takeIf { it.length <= 36 } ?: return
+        PushNotifications.createChannel(this)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("group_id", groupId)
+        }
+        val pending = PendingIntent.getActivity(this, ("group-" + groupId).hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = data["title"] ?: "Группа"
+        val body = data["body"] ?: "Новое сообщение"
+        val notification = NotificationCompat.Builder(this, PushNotifications.CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification).setColor(androidx.core.content.ContextCompat.getColor(this, R.color.salom_accent))
+            .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pending).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
+        try { NotificationManagerCompat.from(this).notify("salom-group-$groupId", 0, notification) }
+        catch (_: SecurityException) { /* Разрешение на уведомления могли отозвать. */ }
+    }
+
     private fun showChannelNotification(data: Map<String, String>) {
         val channelId = data["channel_id"]?.takeIf { it.length <= 36 } ?: return
         PushNotifications.createChannel(this)
@@ -224,18 +246,30 @@ class SalomMessagingService : FirebaseMessagingService() {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_channels", true)
+            putExtra("channel_id", channelId)
             this.data = android.net.Uri.parse("salom://channels/$channelId")
         }
         val pending = PendingIntent.getActivity(this, ("channel-" + channelId).hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val title = data["title"] ?: "Канал"
         val body = data["body"] ?: "Новая публикация"
-        val notification = NotificationCompat.Builder(this, PushNotifications.CHANNEL)
+        val postId = data["post_id"].orEmpty()
+        // Время публикации: Android сам показывает «сейчас», «5 мин» и т. д.
+        val created = data["created"]?.toDoubleOrNull()?.let { (it * 1000).toLong() } ?: System.currentTimeMillis()
+        val username = data["username"]?.takeIf { it.isNotBlank() }?.let { "@$it" }
+        val photo = if (data["image"] == "1" && postId.isNotEmpty())
+            runCatching { com.mukimov.salom.data.DirectoryClient(this).channelPostImage(postId) }.getOrNull() else null
+        val builder = NotificationCompat.Builder(this, PushNotifications.CHANNEL)
             .setSmallIcon(R.drawable.ic_notification).setColor(androidx.core.content.ContextCompat.getColor(this, R.color.salom_accent))
-            .setContentTitle(title).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(pending).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build()
-        try { manager.notify("salom-channel-$channelId", 0, notification) }
+            .setContentTitle(title).setContentText(body).setSubText(username)
+            .setWhen(created).setShowWhen(true)
+            .setContentIntent(pending).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        if (photo != null) builder.setLargeIcon(photo)
+            .setStyle(NotificationCompat.BigPictureStyle().bigPicture(photo).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(body))
+        else builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        val notification = builder.build()
+        try { manager.notify("salom-channel-${postId.ifEmpty { channelId }}", 0, notification) }
         catch (_: SecurityException) { /* Notification permission can change while FCM is being handled. */ }
     }
 }

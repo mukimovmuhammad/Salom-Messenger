@@ -46,7 +46,7 @@ internal fun SalomBottomBar(tabs: List<Pair<Int, String>>, tab: Int, onSelect: (
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             tabs.forEach { (index, title) ->
-                val selected = tab == index || (tab == 1 && index == 0)
+                val selected = tab == index || (tab == 1 && index == 0) || (tab == 4 && index == 3)
                 BottomTab(index, title, selected) { onSelect(index) }
             }
         }

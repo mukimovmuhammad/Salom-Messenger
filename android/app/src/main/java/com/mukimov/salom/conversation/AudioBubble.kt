@@ -83,7 +83,7 @@ internal fun AudioBubble(attachment: Attachment, player: ChatAudioPlayer, color:
     val duration = if (active && player.durationMs > 0) player.durationMs else attachment.durationMs
     val position = if (active) player.positionMs else 0L
     val fraction = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val voice = attachment.kind == "voice"
+    val voice = attachment.kind == "voice" || attachment.kind == "group_voice"
     val elapsedColor = color.copy(alpha = .82f)
     val trackColor = color.copy(alpha = .68f)
     LaunchedEffect(playing, active) { while (playing && active) { player.tick(); delay(120) } }

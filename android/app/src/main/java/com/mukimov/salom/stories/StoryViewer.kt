@@ -200,9 +200,10 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                     }
                 }
                 LaunchedEffect(ready) {
-                    if (!ready || person.owner.id == directory.ownId) return@LaunchedEffect
+                    if (!ready) return@LaunchedEffect
                     StoryFeed.markViewed(story.id)
-                    runCatching { directory.markStoryViewed(story.id) }
+                    // Свои просмотры сервер не считает — отмечаем только у себя, чтобы кольцо стало серым.
+                    if (person.owner.id != directory.ownId) runCatching { directory.markStoryViewed(story.id) }
                 }
                 LaunchedEffect(paused, player) { player?.let { if (paused) it.pause() else it.start() } }
                 // Таймер: фото — 3 секунды, видео — по позиции плеера.
@@ -268,7 +269,12 @@ internal fun StoryViewer(directory: DirectoryClient, people: List<StoryPerson>, 
                                 val id = story.id
                                 scope.launch {
                                     try {
-                                        directory.deleteStory(id)
+                                        try { directory.deleteStory(id) }
+                                        catch (gone: com.mukimov.salom.data.DirectoryException) {
+                                            // 404 — история уже удалена (или истекла): для нас это тоже успех.
+                                            if (gone.status != 404) throw gone
+                                        }
+                                        StoryFeed.remove(id)
                                         storyFile(context, id).delete()
                                         runCatching { StoryFeed.update(directory.stories()) }
                                         onClose()

@@ -38,7 +38,21 @@ class ChannelTests(TestCase):
             for emoji in ("❤️", "🔥"):
                 self.assertEqual(client.put(post + "/reaction", headers=reader, json={"emoji": emoji}).status_code, 200)
             self.assertEqual(client.post(post + "/comments", headers=reader, json={"text": "Салом"}).status_code, 201)
-            self.assertEqual(client.get(post + "/comments", headers=reader).json()["comments"][0]["body"], "Салом")
+            listed = client.get(post + "/comments", headers=reader).json()["comments"][0]
+            self.assertEqual((listed["body"], listed["mine"], listed["edited"]), ("Салом", 1, None))
+            self.assertEqual(client.get(post + "/comments", headers=owner).json()["comments"][0]["mine"], 0)
+            comment = "/channel-comments/" + listed["id"]
+            # Владелец канала не может менять и удалять чужие комментарии.
+            self.assertEqual(client.put(comment, headers=owner, json={"text": "Чужой"}).status_code, 403)
+            self.assertEqual(client.delete(comment, headers=owner).status_code, 403)
+            changed = client.put(comment, headers=reader, json={"text": "Салом!"})
+            self.assertEqual(changed.status_code, 200, changed.text)
+            listed = client.get(post + "/comments", headers=reader).json()["comments"][0]
+            self.assertEqual(listed["body"], "Салом!")
+            self.assertIsNotNone(listed["edited"])
+            extra = client.post(post + "/comments", headers=reader, json={"text": "Удалю"}).json()["id"]
+            self.assertEqual(client.delete("/channel-comments/" + extra, headers=reader).status_code, 200)
+            self.assertEqual(client.delete("/channel-comments/" + extra, headers=reader).status_code, 404)
             item = client.get(channel + "/posts", headers=reader).json()["posts"][0]
             self.assertEqual((item["body"], item["reactions"], item["comments"], item["my_reaction"]),
                              ("Первый пост", 1, 1, "🔥"))
@@ -113,3 +127,12 @@ class ChannelTests(TestCase):
             shown = client.get(f"/profiles/{owner_id}/main-channel", headers=reader).json()["channel"]
             self.assertEqual(shown["id"], second["id"])
             self.assertEqual(client.get(f"/profiles/{owner_id}/main-channel").status_code, 401)
+            # Счётчики профиля: публикации главного канала и подписки — только свои.
+            with app.connect() as db:
+                db.execute("INSERT INTO channel_posts(id,channel_id,body,created) VALUES(?,?,?,?)",
+                           (str(uuid4()), second["id"], "пост", time.time()))
+                db.execute("INSERT INTO channel_subscriptions(channel_id,profile_id) VALUES(?,?)", (first["id"], profiles[1][0]))
+            counts = client.get(f"/profiles/{owner_id}/main-channel", headers=reader).json()
+            self.assertEqual((counts["posts"], counts["subscriptions"]), (1, None))
+            own = client.get(f"/profiles/{profiles[1][0]}/main-channel", headers=reader).json()
+            self.assertEqual((own["channel"], own["posts"], own["subscriptions"]), (None, 0, 1))

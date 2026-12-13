@@ -82,6 +82,10 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
     var active by rememberSaveable { mutableStateOf(initialChannel) }
+    // Нажали на уведомление о новой публикации — сразу открываем этот канал.
+    LaunchedEffect(ChannelLinks.pending) {
+        ChannelLinks.pending?.let { id -> active = id; ChannelLinks.pending = null }
+    }
     var discussion by rememberSaveable { mutableStateOf<String?>(null) }
     var postFilter by rememberSaveable { mutableStateOf("all") }
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -89,6 +93,8 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
     var page by remember { mutableIntStateOf(0) }
     var more by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var editingComment by remember { mutableStateOf<JSONObject?>(null) }
+    var deletingComment by remember { mutableStateOf<JSONObject?>(null) }
     var channel by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -319,7 +325,9 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                             }
                         }
                         discussion != null -> ChannelCommentRow(data.getString("author"), data.getString("body"),
-                            data.optDouble("created"))
+                            data.optDouble("created"), edited = !data.isNull("edited") && data.optDouble("edited", 0.0) > 0,
+                            mine = data.optInt("mine") == 1,
+                            onEdit = { editingComment = data }, onDelete = { deletingComment = data })
                         else -> {
                             val file = if (data.isNull("file_name")) null else Attachment(id, data.getString("file_name"),
                                 data.getString("file_mime"), data.getLong("file_size"), kind = "channel")
@@ -364,6 +372,39 @@ internal fun ChannelScreen(directory: DirectoryClient, dark: Boolean, initiallyM
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) { Text("Прокомментировать") }
         }
+    }
+
+    editingComment?.let { comment ->
+        var text by remember(comment) { mutableStateOf(comment.getString("body")) }
+        AlertDialog(onDismissRequest = { if (!busy) editingComment = null },
+            title = { Text("Изменить комментарий") },
+            text = { Column {
+                OutlinedTextField(text, { text = it.take(4000) }, minLines = 2)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            } },
+            confirmButton = { TextButton(enabled = !busy && text.isNotBlank() && text.trim() != comment.getString("body"), onClick = { act {
+                val updated = directory.channel("channel-comments/${comment.getString("id")}", "PUT", JSONObject().put("text", text))
+                rows = rows.map { row ->
+                    if (row.optString("id") == comment.getString("id"))
+                        JSONObject(row.toString()).put("body", updated.optString("body")).put("edited", updated.optDouble("edited"))
+                    else row
+                }
+                editingComment = null
+            } }) { Text("Сохранить") } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { editingComment = null }) { Text("Отмена") } })
+    }
+    deletingComment?.let { comment ->
+        AlertDialog(onDismissRequest = { if (!busy) deletingComment = null },
+            title = { Text("Удалить комментарий?") },
+            text = { Text("Его больше никто не увидит.") },
+            confirmButton = { TextButton(enabled = !busy, onClick = { act {
+                val id = comment.getString("id")
+                try { directory.channel("channel-comments/$id", "DELETE") }
+                catch (gone: DirectoryException) { if (gone.status != 404) throw gone }
+                rows = rows.filterNot { it.optString("id") == id }
+                deletingComment = null
+            } }) { Text("Удалить", color = com.mukimov.salom.ui.theme.SalomTheme.colors.danger) } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { deletingComment = null }) { Text("Отмена") } })
     }
 
     if (writing) {

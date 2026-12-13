@@ -57,27 +57,6 @@ internal fun SettingsSwitch(title: String, icon: String, checked: Boolean, onChe
 }
 
 @Composable
-internal fun RowScope.ThemePreviewCard(title: String, darkTheme: Boolean, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(16.dp)
-    val bg = if (darkTheme) Color(0xFF151515) else Color(0xFFF2F2F2)
-    val fg = if (darkTheme) Color(0xFFF2F2F2) else Ink
-    Column(
-        Modifier.weight(1f).clip(shape).background(bg).clickable(onClick = onClick)
-            .then(if (selected) Modifier.border(2.dp, colors.primary, shape) else Modifier)
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(Modifier.fillMaxWidth().height(56.dp).surfacePanel(RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            Text("Aa", color = fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("$title ${if (selected) "✓" else ""}", color = if (selected) colors.primary else fg,
-            fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
 internal fun WallpaperChoice(id: String, name: String, darkTheme: Boolean, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(11.dp)

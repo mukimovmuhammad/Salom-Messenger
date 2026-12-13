@@ -13,7 +13,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -190,14 +193,23 @@ object SalomShapes {
 private val LocalSalomColors = staticCompositionLocalOf { salomColors(false, LightScheme) }
 private val LocalSalomType = staticCompositionLocalOf { SalomType() }
 
+/**
+ * Тема SALOM. font и textScale — из «Оформления»: шрифт всего приложения и масштаб текста
+ * (через fontScale, поэтому меняются все размеры в sp). Вложенная тема (экран звонка) по
+ * умолчанию берёт шрифт внешней, а масштаб не умножает повторно.
+ */
 @Composable
-fun SalomTheme(dark: Boolean, content: @Composable () -> Unit) {
+fun SalomTheme(dark: Boolean, font: FontFamily? = LocalSalomFont.current, textScale: Float = 1f,
+    content: @Composable () -> Unit) {
     val scheme = if (dark) DarkScheme else LightScheme
+    val density = LocalDensity.current
     CompositionLocalProvider(
         LocalSalomColors provides salomColors(dark, scheme),
-        LocalSalomType provides SalomType(),
+        LocalSalomType provides SalomType().withFont(font),
+        LocalSalomFont provides font,
+        LocalDensity provides Density(density.density, density.fontScale * textScale),
     ) {
-        MaterialTheme(colorScheme = scheme, shapes = SalomShapes.material, typography = Typography(), content = content)
+        MaterialTheme(colorScheme = scheme, shapes = SalomShapes.material, typography = salomTypography(font), content = content)
     }
 }
 
