@@ -85,3 +85,18 @@ internal fun DirectoryClient.deleteShort(id: String) {
 internal fun DirectoryClient.reportShort(id: String, reason: String) {
     request("shorts/$id/report", JSONObject().put("reason", reason), "POST")
 }
+
+/** SmartSearch: тег, слово в описании или название канала. */
+internal fun DirectoryClient.searchShorts(query: String, offset: Int = 0) =
+    page(request("shorts/search?offset=$offset&q=" + android.net.Uri.encode(query.take(60))))
+
+/** Канал в результатах SmartSearch. */
+internal data class ChannelHit(val id: String, val title: String, val subscribers: Int, val avatarUrl: String)
+
+internal fun DirectoryClient.searchChannels(query: String): List<ChannelHit> {
+    val array = request("channels?q=" + android.net.Uri.encode(query.take(60))).getJSONArray("channels")
+    return (0 until array.length()).map {
+        val item = array.getJSONObject(it)
+        ChannelHit(item.getString("id"), item.optString("title"), item.optInt("subscribers"), item.optString("avatar_url"))
+    }
+}

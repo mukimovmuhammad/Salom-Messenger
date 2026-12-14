@@ -101,3 +101,16 @@ class ShortsTests(TestCase):
         self.assertEqual(self.client.delete(f"/shorts/{short}", headers=self.h[0]).status_code, 200)
         self.assertEqual(self.client.get(f"/shorts/{short}", headers=self.h[1]).status_code, 404)
         self.assertFalse((shorts.folder() / short).exists())
+
+    def test_search_by_tag_description_and_channel(self):
+        mountains = self.channel(0, "Горные тропы")
+        cooking = self.channel(1, "Кухня")
+        tagged = self.upload(0, mountains, "Рассвет #Горы").json()["id"]
+        worded = self.upload(1, cooking, "Плов на огне, горы вдали").json()["id"]
+        self.upload(1, cooking, "Лагман")
+        found = lambda q: [item["id"] for item in self.client.get("/shorts/search", params={"q": q}, headers=self.h[2]).json()["shorts"]]
+        self.assertEqual(found("#горы")[0], tagged)
+        self.assertEqual(set(found("горы")), {tagged, worded})
+        self.assertEqual(found("тропы"), [tagged])
+        self.assertEqual(found("100%"), [])
+        self.assertEqual(self.client.get("/shorts/search", params={"q": " "}, headers=self.h[2]).json()["shorts"], [])

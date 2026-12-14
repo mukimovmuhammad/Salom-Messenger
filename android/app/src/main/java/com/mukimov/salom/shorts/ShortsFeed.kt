@@ -120,7 +120,7 @@ internal fun ShortsFeed(directory: DirectoryClient, items: List<ShortItem>, star
 
 /** Кадр-обложка под видео, пока оно грузится. */
 @Composable
-private fun ShortPoster(directory: DirectoryClient, item: ShortItem) {
+internal fun ShortPoster(directory: DirectoryClient, item: ShortItem) {
     if (!item.poster) return
     val bitmap by produceState<Bitmap?>(null, item.id) {
         value = withContext(Dispatchers.IO) {

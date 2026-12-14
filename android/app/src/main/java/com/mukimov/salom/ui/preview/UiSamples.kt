@@ -585,3 +585,21 @@ internal fun SampleShortComposer() {
             onStart = {}, stage = com.mukimov.salom.shorts.ShortStage.Compressing(.45f), error = null, ready = true, onPublish = {})
     }
 }
+
+@Composable
+internal fun SampleSmartSearch() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+        com.mukimov.salom.chats.SmartKindChips(com.mukimov.salom.chats.SmartKind.CHANNELS) {}
+        Box(Modifier.height(220.dp)) {
+            com.mukimov.salom.chats.SmartChannelList(listOf(
+                com.mukimov.salom.data.ChannelHit("c1", "Путешествия по Таджикистану", 12400, ""),
+                com.mukimov.salom.data.ChannelHit("c2", "Горы и тропы", 318, ""),
+                com.mukimov.salom.data.ChannelHit("c3", "Кухня Памира", 1, "")), loading = false, error = null) {}
+        }
+        com.mukimov.salom.chats.SmartKindChips(com.mukimov.salom.chats.SmartKind.SHORTS) {}
+        Box(Modifier.height(360.dp)) {
+            com.mukimov.salom.chats.SmartShortGrid(listOf(sampleShort, sampleShort.copy(id = "s2", views = 87),
+                sampleShort.copy(id = "s3", views = 1_250_000)), loading = false, error = null, onOpen = {}) {}
+        }
+    }
+}

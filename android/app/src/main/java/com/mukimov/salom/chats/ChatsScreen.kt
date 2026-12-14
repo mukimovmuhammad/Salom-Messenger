@@ -191,17 +191,19 @@ internal fun Chats(context: Context, store: Store, accounts: List<SalomAccount>,
                 StoriesRow(me, directory.ownId, StoryFeed.people, onAdd = { pickStory.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                     onOpen = { owner -> viewingStories = owner }, grow = grow.value)
             }
-            CompactSearch(search, { search = it }, "Имя, username или номер")
+            CompactSearch(search, { search = it }, "Люди, группы, каналы, Shorts")
             Spacer(Modifier.height(6.dp))
             val lastSaved = remember { store.messages("saved").lastOrNull() }
             if (search.isNotBlank()) {
-                var searchKind by remember { mutableStateOf("people") }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(searchKind == "people", { searchKind = "people" }, label = { Text("Люди") })
-                    FilterChip(searchKind == "messages", { searchKind = "messages" }, label = { Text("Сообщения") })
+                var searchKind by remember { mutableStateOf(SmartKind.PEOPLE) }
+                SmartKindChips(searchKind) { searchKind = it }
+                when (searchKind) {
+                    SmartKind.PEOPLE -> SmartPeopleResults(search, accounts, directory, onOpenAccount, onProfile)
+                    SmartKind.GROUPS -> SmartGroupResults(search, groups, onOpenGroup)
+                    SmartKind.CHANNELS -> SmartChannelResults(directory, search) { com.mukimov.salom.channels.ChannelLinks.pending = it }
+                    SmartKind.SHORTS -> SmartShortResults(directory, search) { com.mukimov.salom.shorts.ShortLinks.pending = it }
+                    SmartKind.MESSAGES -> MessageSearchResults(directory, search, onOpenAccount)
                 }
-                if (searchKind == "people") SmartPeopleResults(context, search, accounts, directory, onOpenAccount, onProfile)
-                else MessageSearchResults(directory, search, onOpenAccount)
             } else LazyColumn(Modifier.nestedScroll(storiesGesture), contentPadding = PaddingValues(bottom = 90.dp)) {
                 inboxError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) } }
                 item(key = "saved", contentType = "chat") {

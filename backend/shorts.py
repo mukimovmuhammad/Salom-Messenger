@@ -3,7 +3,7 @@
 - Публикует только владелец канала. Видео хранится, пока автор его не удалит.
 - Лента: сначала непросмотренные из подписок, потом популярные за неделю, потом новые; просмотренные — в конце.
 - Лайки, комментарии, просмотры (один на человека), теги из #хэштегов в описании.
-- Раздел «Shorts» внутри канала и подборка по тегу.
+- Раздел «Shorts» внутри канала, подборка по тегу и поиск (SmartSearch).
 - Push подписчикам о новом видео и жалобы — в short_notify.py.
 """
 import hashlib
@@ -255,6 +255,24 @@ def install_routes(app, connect, current_profile, throttle, push=None):
         with connect() as db:
             rows = db.execute(SELECT + """ WHERE EXISTS(SELECT 1 FROM short_tags t WHERE t.short_id=s.id AND t.tag=?)
                 ORDER BY s.created DESC,s.id LIMIT ? OFFSET ?""", (me, me, me, key, PAGE + 1, offset)).fetchall()
+            return page(db, rows)
+
+    @app.get("/shorts/search")
+    def search(q: str = Query(min_length=1, max_length=60), offset: int = Query(default=0, ge=0, le=5000),
+               authorization: str | None = Header(default=None)):
+        """SmartSearch: тег (#горы), слово в описании или название канала. Сначала точный тег, потом популярные."""
+        me = current_profile(authorization)["id"]
+        text = q.strip().lstrip("#").casefold()[:60]
+        if not text:
+            return {"shorts": [], "has_more": False}
+        like = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        with connect() as db:
+            lower = "LOWER" if isinstance(db, media.PostgresConnection) else "unicode_lower"
+            rows = db.execute(SELECT + f""" WHERE EXISTS(SELECT 1 FROM short_tags t WHERE t.short_id=s.id AND t.tag=?)
+                OR {lower}(s.description) LIKE ? ESCAPE '!' OR c.title_key LIKE ? ESCAPE '!'
+                ORDER BY CASE WHEN EXISTS(SELECT 1 FROM short_tags t WHERE t.short_id=s.id AND t.tag=?) THEN 0 ELSE 1 END,
+                likes DESC, s.created DESC, s.id LIMIT ? OFFSET ?""",
+                (me, me, me, text, like, like, text, PAGE + 1, offset)).fetchall()
             return page(db, rows)
 
     @app.get("/shorts/{short_id}")
