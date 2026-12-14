@@ -13,6 +13,7 @@ import com.mukimov.salom.ui.preview.SampleShorts
 import com.mukimov.salom.ui.preview.SampleShortComposer
 import com.mukimov.salom.ui.preview.SampleShortsFeed
 import com.mukimov.salom.ui.preview.SampleShortMenu
+import com.mukimov.salom.ui.preview.SampleShortReport
 import com.mukimov.salom.ui.preview.SampleGroupMembers
 import com.mukimov.salom.ui.preview.SampleAttachGallery
 import com.mukimov.salom.ui.preview.SampleAttachFilesAccess
@@ -92,6 +93,8 @@ class UiScreenshotTest {
     @Test fun shortsFeedDark() = shot("shorts-feed", true) { SampleShortsFeed() }
     @Test fun shortMenuLight() = shot("short-menu", false) { SampleShortMenu() }
     @Test fun shortMenuDark() = shot("short-menu", true) { SampleShortMenu() }
+    @Test fun shortReportLight() = shot("short-report", false) { SampleShortReport() }
+    @Test fun shortReportDark() = shot("short-report", true) { SampleShortReport() }
     @Test fun storyViewersLight() = shot("story-viewers", false) { SampleStoryViewers() }
     @Test fun storyViewersDark() = shot("story-viewers", true) { SampleStoryViewers() }
     @Test fun authLight() = shot("auth", false) { SampleAuth() }

@@ -112,17 +112,20 @@ internal fun ShortCommentRow(comment: ShortComment, canDelete: Boolean, onDelete
     }
 }
 
-/** Меню ⋮: полное описание, дата и просмотры; поделиться, скопировать ссылку, удалить своё. */
+/** Меню ⋮: полное описание, дата и просмотры; поделиться, скопировать ссылку, удалить своё или пожаловаться. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ShortMenuSheet(item: ShortItem, mine: Boolean, onDelete: () -> Unit, onDismiss: () -> Unit) {
+internal fun ShortMenuSheet(item: ShortItem, mine: Boolean, onDelete: () -> Unit, onReport: (String) -> Unit,
+                            onDismiss: () -> Unit) {
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
+    var reasons by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        ShortMenuContent(item, mine,
+        if (reasons) ShortReportContent { onReport(it); onDismiss() }
+        else ShortMenuContent(item, mine,
             onShare = { ShortLinks.share(context, item.id, item.channel.title); onDismiss() },
             onCopy = { copyLink(context, item.id); onDismiss() },
-            onDelete = { confirm = true })
+            onDelete = { confirm = true }, onReport = { reasons = true })
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text("Удалить видео?") },
@@ -138,7 +141,8 @@ private fun copyLink(context: Context, id: String) {
 }
 
 @Composable
-internal fun ShortMenuContent(item: ShortItem, mine: Boolean, onShare: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+internal fun ShortMenuContent(item: ShortItem, mine: Boolean, onShare: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit,
+                              onReport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = SalomSpace.xl)) {
         Text(item.channel.title, style = SalomTheme.type.subtitle, modifier = Modifier.padding(horizontal = SalomSpace.lg))
         Text("${shortDate(item.created)} · ${compactCount(item.views)} просмотров", style = SalomTheme.type.bodySmall,
@@ -151,16 +155,19 @@ internal fun ShortMenuContent(item: ShortItem, mine: Boolean, onShare: () -> Uni
         MenuRow("share", "Поделиться", onShare)
         MenuRow("send", "Скопировать ссылку", onCopy)
         if (mine) MenuRow("trash", "Удалить видео", onDelete, danger = true)
+        else MenuRow("flag", "Пожаловаться", onReport, danger = true)
     }
 }
 
 @Composable
-private fun MenuRow(icon: String, title: String, onClick: () -> Unit, danger: Boolean = false) {
+internal fun MenuRow(icon: String?, title: String, onClick: () -> Unit, danger: Boolean = false) {
     val color = if (danger) SalomTheme.colors.danger else MaterialTheme.colorScheme.onSurface
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
         .padding(horizontal = SalomSpace.lg, vertical = SalomSpace.md), verticalAlignment = Alignment.CenterVertically) {
-        SalomSvgIcon(icon, color)
-        Spacer(Modifier.width(SalomSpace.md))
+        if (icon != null) {
+            SalomSvgIcon(icon, color)
+            Spacer(Modifier.width(SalomSpace.md))
+        }
         Text(title, style = SalomTheme.type.body, color = color)
     }
 }

@@ -558,11 +558,19 @@ internal fun SampleShortsFeed() {
 @Composable
 internal fun SampleShortMenu() {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-        com.mukimov.salom.shorts.ShortMenuContent(sampleShort, mine = true, {}, {}, {})
+        com.mukimov.salom.shorts.ShortMenuContent(sampleShort, mine = true, {}, {}, {}, {})
         com.mukimov.salom.shorts.ShortCommentRow(com.mukimov.salom.data.ShortComment("k1", "Очень красиво! Где это?",
             1_797_000_100.0, edited = false, author = "Dil Ar", avatarUrl = "", mine = false), canDelete = true) {}
         com.mukimov.salom.shorts.ShortCommentRow(com.mukimov.salom.data.ShortComment("k2", "Искандеркуль, летом",
             1_797_000_200.0, edited = true, author = "Maryam", avatarUrl = "", mine = true), canDelete = true) {}
+    }
+}
+
+@Composable
+internal fun SampleShortReport() {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        com.mukimov.salom.shorts.ShortMenuContent(sampleShort, mine = false, {}, {}, {}, {})
+        com.mukimov.salom.shorts.ShortReportContent {}
     }
 }
 

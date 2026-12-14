@@ -4,6 +4,7 @@
 - Лента: сначала непросмотренные из подписок, потом популярные за неделю, потом новые; просмотренные — в конце.
 - Лайки, комментарии, просмотры (один на человека), теги из #хэштегов в описании.
 - Раздел «Shorts» внутри канала и подборка по тегу.
+- Push подписчикам о новом видео и жалобы — в short_notify.py.
 """
 import hashlib
 import re
@@ -17,6 +18,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import media
+import short_notify
 
 MAX_SHORT = 30 * 1024 * 1024
 MAX_POSTER = 512 * 1024
@@ -59,6 +61,11 @@ CREATE TABLE IF NOT EXISTS short_comments (
     body TEXT NOT NULL, created DOUBLE PRECISION NOT NULL, edited DOUBLE PRECISION
 );
 CREATE INDEX IF NOT EXISTS short_comments_short ON short_comments(short_id, created);
+CREATE TABLE IF NOT EXISTS short_reports (
+    short_id TEXT NOT NULL REFERENCES shorts(id) ON DELETE CASCADE,
+    profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    reason TEXT NOT NULL, created DOUBLE PRECISION NOT NULL, PRIMARY KEY(short_id, profile_id)
+);
 """
 
 # me передаётся дважды (liked, viewed) и ещё раз (subscribed).
@@ -111,7 +118,7 @@ def short_json(row, tags):
                         "avatar_url": f"{IMAGE_BASE}{row['channel_id']}/avatar/{revision}.jpg" if revision else ""}}
 
 
-def install_routes(app, connect, current_profile, throttle):
+def install_routes(app, connect, current_profile, throttle, push=None):
     def tags_for(db, ids):
         result = {item: [] for item in ids}
         if ids:
@@ -192,6 +199,7 @@ def install_routes(app, connect, current_profile, throttle):
             raise
         finally:
             temporary.unlink(missing_ok=True)
+        short_notify.announce_later(connect, push, short)
         return {"id": short, "created": now}
 
     @app.put("/shorts/{short_id}/poster")
@@ -355,7 +363,7 @@ def install_routes(app, connect, current_profile, throttle):
                 raise HTTPException(404, "Видео недоступно")
             if row["owner_id"] != me:
                 raise HTTPException(403, "Удалить может автор")
-            for table in ("short_tags", "short_likes", "short_views", "short_comments"):
+            for table in ("short_tags", "short_likes", "short_views", "short_comments", "short_reports"):
                 db.execute(f"DELETE FROM {table} WHERE short_id=?", (short,))
             db.execute("DELETE FROM shorts WHERE id=?", (short,))
         (folder() / short).unlink(missing_ok=True)

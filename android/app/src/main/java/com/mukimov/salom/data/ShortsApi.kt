@@ -80,3 +80,8 @@ internal fun DirectoryClient.deleteShortComment(commentId: String) {
 internal fun DirectoryClient.deleteShort(id: String) {
     request("shorts/$id", null, "DELETE")
 }
+
+/** Жалоба на видео: причина из [com.mukimov.salom.shorts.ShortReasons]. Повторная жалоба не создаёт вторую. */
+internal fun DirectoryClient.reportShort(id: String, reason: String) {
+    request("shorts/$id/report", JSONObject().put("reason", reason), "POST")
+}

@@ -69,6 +69,7 @@ TABLES = {
     'short_likes': ('short_id', 'profile_id'),
     'short_views': ('short_id', 'profile_id', 'viewed'),
     'short_comments': ('id', 'short_id', 'profile_id', 'body', 'created', 'edited'),
+    'short_reports': ('short_id', 'profile_id', 'reason', 'created'),
 }
 ORDER_COLUMNS = {
     'channels': ('id',),
@@ -94,7 +95,7 @@ ORDER_COLUMNS = {
     'group_calls': ('id',),
     'group_call_members': ('call_id', 'profile_id'),
     'shorts': ('id',), 'short_tags': ('short_id', 'tag'), 'short_likes': ('short_id', 'profile_id'),
-    'short_views': ('short_id', 'profile_id'), 'short_comments': ('id',),
+    'short_views': ('short_id', 'profile_id'), 'short_comments': ('id',), 'short_reports': ('short_id', 'profile_id'),
     "profiles": ("id",), "registrations": ("ip", "at"), "attachments": ("id",),
     "profile_avatars": ("owner_id",), "email_identities": ("profile_id",),
     "conversation_clears": ("owner_id", "peer_id"), "messages": ("id",),
@@ -251,7 +252,7 @@ def validate_source(path: Path):
     expected_tables = set(TABLES)
     optional_tables = {"call_sessions", "call_push_jobs", "profile_avatars", "email_identities",
                        "message_reactions", "session_devices", "message_album_photos", 'channels', 'channel_subscriptions', 'channel_posts', 'channel_files', 'channel_comments', 'channel_reactions', 'channel_post_views', 'channel_notify_prefs', 'channel_images', 'profile_main_channels', 'profile_privacy', 'stories', 'story_views',
-                       'groups', 'group_members', 'group_messages', 'group_files', 'group_message_reactions', 'group_pins', 'group_hides', 'group_calls', 'group_call_members', 'shorts', 'short_tags', 'short_likes', 'short_views', 'short_comments'}
+                       'groups', 'group_members', 'group_messages', 'group_files', 'group_message_reactions', 'group_pins', 'group_hides', 'group_calls', 'group_call_members', 'shorts', 'short_tags', 'short_likes', 'short_views', 'short_comments', 'short_reports'}
     if found_tables - expected_tables or expected_tables - found_tables - optional_tables:
         db.close()
         raise ValueError("Unexpected SQLite table set; refusing to omit or invent user data")

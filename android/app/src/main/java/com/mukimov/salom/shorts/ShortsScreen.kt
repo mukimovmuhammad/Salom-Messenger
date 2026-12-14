@@ -35,6 +35,7 @@ import java.io.File
 import android.widget.Toast
 import com.mukimov.salom.data.ShortItem
 import com.mukimov.salom.data.deleteShort
+import com.mukimov.salom.data.reportShort
 import com.mukimov.salom.data.likeShort
 import com.mukimov.salom.data.shortById
 import com.mukimov.salom.data.shortsFeed
@@ -175,7 +176,12 @@ internal fun ShortsScreen(directory: DirectoryClient, onCreateChannel: () -> Uni
             onCount = { count -> update(item.id) { it.copy(comments = count) } }) { comments = null }
     }
     menu?.let { item ->
-        ShortMenuSheet(item, item.channel.ownerId == directory.ownId, onDismiss = { menu = null }, onDelete = {
+        ShortMenuSheet(item, item.channel.ownerId == directory.ownId, onDismiss = { menu = null }, onReport = { reason ->
+            act {
+                withContext(Dispatchers.IO) { directory.reportShort(item.id, reason) }
+                Toast.makeText(context, "Жалоба отправлена. Спасибо!", Toast.LENGTH_SHORT).show()
+            }
+        }, onDelete = {
             menu = null
             act {
                 withContext(Dispatchers.IO) { directory.deleteShort(item.id) }

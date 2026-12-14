@@ -40,6 +40,7 @@ private val svgIcons = mapOf(
     "trash" to SvgIcon(1.6f, listOf("M4 6.5h16", "M9.5 6.5V4.5h5v2",
         "M6 6.5l1 13a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5l1-13", "M10 10.5v6m4-6v6")),
     "plus" to SvgIcon(1.8f, listOf("M12 5v14", "M5 12h14")),
+    "flag" to SvgIcon(1.6f, listOf("M5 21V4.5", "M5 4.5h11.5l-2 4 2 4H5")),
     "gallery" to SvgIcon(1.6f, listOf(
         "M5 3.5h14a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5Z",
         "M3.5 16.5l5-5 4 4 2.5-2.5 5.5 5.5", "M14.5 8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0Z")),

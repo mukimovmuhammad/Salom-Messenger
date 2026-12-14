@@ -27,6 +27,7 @@ import media
 import channels
 import groups
 import group_calls
+import short_notify
 import shorts
 import stories
 from database import INTEGRITY_ERRORS, PostgresConnection, create_pool
@@ -549,7 +550,8 @@ channels.install_routes(app, connect, current_profile, throttle, _LazyPush())
 groups.install_routes(app, connect, current_profile, throttle, _LazyPush(), publish_realtime)
 group_calls.install_routes(app, connect, current_profile, throttle, _LazyPush(), publish_realtime)
 stories.install_routes(app, connect, current_profile, throttle)
-shorts.install_routes(app, connect, current_profile, throttle)
+shorts.install_routes(app, connect, current_profile, throttle, _LazyPush())
+short_notify.install_routes(app, connect, current_profile, throttle, lambda *args: deliver_report(*args))
 
 def message_reactions(db, message_ids):
     if not message_ids:
@@ -804,6 +806,22 @@ def send_message(body: MessageInput, authorization: str | None = Header(default=
         logging.getLogger('uvicorn.error').info('Message id=%s commit_ms=%.1f dispatch_ms=%.1f',
             body.client_id, (committed - started) * 1000, (time.perf_counter() - committed) * 1000)
     return outgoing
+
+def deliver_report(sender_id: str, text: str) -> bool:
+    """Жалоба приходит обычным сообщением в личный чат автора жалобы с модератором."""
+    with connect() as db:
+        moderator = db.execute('SELECT id FROM profiles WHERE username_key=? AND is_active=1',
+                               (short_notify.MODERATOR,)).fetchone()
+        if moderator is None or moderator['id'] == sender_id:
+            return False
+        cursor = db.execute('INSERT INTO messages(sender_id,recipient_id,client_id,text,created) VALUES(?,?,?,?,?)',
+                            (sender_id, moderator['id'], str(uuid.uuid4()), text, time.time()))
+        db.execute('INSERT INTO push_jobs(message_id) VALUES(?)', (cursor.lastrowid,))
+        outgoing = message_json(db.execute('SELECT * FROM messages WHERE id=?', (cursor.lastrowid,)).fetchone(), db)
+    app.state.push.wake.set()
+    publish_realtime(moderator['id'], {'type': 'message', 'peer_id': sender_id, 'message': outgoing})
+    publish_realtime(sender_id, {'type': 'sync', 'peer_id': moderator['id']})
+    return True
 
 class PushTokenInput(BaseModel):
     model_config = ConfigDict(extra='forbid')

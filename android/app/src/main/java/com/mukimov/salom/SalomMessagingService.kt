@@ -126,6 +126,7 @@ class SalomMessagingService : FirebaseMessagingService() {
         if (message.data["type"] == "missed_call") { showMissedCall(message.data); return }
         if (message.data["type"] == "channel") { showChannelNotification(message.data); return }
         if (message.data["type"] == "group") { showGroupNotification(message.data); return }
+        if (message.data["type"] == "short") { com.mukimov.salom.shorts.ShortPush.show(this, message.data); return }
         val peerId = message.data["peer_id"]?.takeIf(::notificationUuid) ?: return
         val messageId = message.data["message_id"]?.toLongOrNull()?.takeIf { it > 0 } ?: return
         val manager = NotificationManagerCompat.from(this)
